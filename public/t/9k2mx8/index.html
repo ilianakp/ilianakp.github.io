@@ -1,0 +1,866 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<meta name="robots" content="noindex, nofollow" />
+<title>&nbsp;</title>
+<style>
+  :root{ --ink:#f2efe9; --dim:rgba(242,239,233,.58); --faint:rgba(242,239,233,.3);
+         --line:rgba(242,239,233,.18); --accent:#ffff00; --bg:#0b0a0c; }
+  *{box-sizing:border-box}
+  html,body{height:100%;margin:0;overflow:hidden;background:var(--bg);color:var(--ink);
+            font:300 15px/1.5 'Roboto',Helvetica,Arial,sans-serif;cursor:pointer}
+
+  .page{position:fixed;inset:0;display:none;grid-template-columns:var(--split,44fr 56fr);
+        gap:2.2vw;padding:3.4vh 3vw}
+  .page.on{display:grid}
+  .page.solo{grid-template-columns:1fr}
+
+  /* left — the live 3D feed from the phone */
+  .feed{position:relative;background:#000;border:1px solid var(--line);overflow:hidden}
+  /* the feed is framed once at setup and the framing is remembered */
+  .feed video{width:100%;height:100%;object-fit:cover;display:block;
+      transform:translate(var(--fx,0px),var(--fy,0px))
+                scale(calc(var(--fz,1) * var(--fsx,1)),var(--fz,1))}
+  body.mirror{--fsx:-1}
+  body.fitall .feed video{object-fit:contain}
+  .feed canvas.cloud{display:block;width:100%;height:100%}
+  /* n — no live feed: pages that had one give the whole width to their media */
+  body.nofeed .page:has(> .feed){grid-template-columns:1fr !important}
+  body.nofeed .page > .feed{display:none}
+  .lead{display:none;flex:0 0 auto;font-size:clamp(20px,2vw,32px);line-height:1.3}
+  .lead em{font-style:normal;color:var(--accent)}
+  body.nofeed .lead{display:block}
+  .right .refs{position:static;justify-content:flex-start}
+  /* the cards show in the feed box when there is one, otherwise in the right column */
+  body:not(.nofeed) .page:has(> .feed) .right .refs{display:none !important}
+  .page.refs-on .right .refs{display:flex}
+  .page.refs-on .cell img{max-height:min(var(--mh,36vh),29vh)}
+  body.framing .feed{outline:1px solid var(--accent);outline-offset:-1px}
+  #frame{position:fixed;left:50%;bottom:4vh;transform:translateX(-50%);z-index:46;display:none;
+         padding:10px 16px;background:rgba(11,10,12,.9);border:1px solid var(--line);
+         font-size:12px;letter-spacing:.06em;color:var(--dim);white-space:nowrap}
+  body.framing #frame{display:block}
+  #frame b{color:var(--ink);font-weight:400}
+  .feed.empty{background:repeating-linear-gradient(45deg,#101015 0 14px,#0d0d11 14px 28px);
+              border:1px dashed var(--line)}
+  .feed .ph{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;
+            justify-content:center;gap:10px;color:var(--faint);letter-spacing:.14em;
+            font-size:12px;text-transform:uppercase;text-align:center}
+  .feed .ph b{font-weight:400;font-size:13px;color:var(--dim);letter-spacing:.2em}
+  .feed .ph .how{margin:18px 0 0;padding:0 0 0 1.4em;max-width:38ch;text-align:left;text-transform:none;
+                 letter-spacing:.01em;font-size:12px;line-height:1.55;color:var(--faint)}
+  .feed .ph .how li{margin-bottom:6px;padding-left:4px}
+  .feed .ph .how b,.feed .ph .how-alt b{letter-spacing:.02em;font-size:12px;color:var(--dim)}
+  .feed .ph .how-alt{margin:10px 0 0;max-width:38ch;text-transform:none;letter-spacing:.01em;
+                     font-size:12px;color:var(--faint)}
+  /* the left column can carry clips instead of the live feed */
+  .clips{display:flex;gap:12px;align-items:center;justify-content:center;min-height:0}
+  .clip{display:flex;flex-direction:column;gap:7px;min-width:0}
+  /* a row of several clips: equal widths, tops level, captions in an equal slot below */
+  .clips:has(.clip + .clip){align-items:flex-start;align-self:center}
+  .clips:has(.clip + .clip) .clip{flex:1 1 0}
+  .clips:has(.clip + .clip) .clip .cap{min-height:2.75em}
+  /* tall: one clip filling the column top to bottom */
+  .clips.tall{align-self:stretch;align-items:stretch}
+  .clips.tall .clip{flex:1 1 auto;height:100%}
+  .clips.tall .clip video{width:100%;height:100%;max-height:none;object-fit:cover}
+  /* the left column a portrait video needs to fill the page's height */
+  .page.portrait{--split:calc((100vh - 6.8vh) * 9 / 16) 1fr}
+  /* a full-width page whose credits and buttons sit where a portrait page puts them */
+  .page.solo .right.inset > .source,
+  .page.solo .right.inset > .pubs{margin-left:calc((100vh - 6.8vh) * 9 / 16 + 2.2vw)}
+  .pubs.fixed{grid-template-columns:repeat(4,1fr)}
+  /* trim: the box is cut short at the top, so a phone's status bar falls outside it */
+  .clip video.trim{aspect-ratio:var(--ar);object-fit:cover;object-position:center bottom}
+  .clip video{width:100%;height:auto;max-height:72vh;object-fit:contain;background:#000}
+  .overlay{position:absolute;left:0;right:0;bottom:0;padding:26px 28px;
+           background:linear-gradient(to top,rgba(11,10,12,.9) 20%,transparent);
+           font-size:clamp(17px,1.7vw,27px);line-height:1.35}
+  .overlay em{font-style:normal;color:var(--accent)}
+  /* a quotation laid over the feed: the words, then who said them */
+  .overlay.quote{font-size:clamp(17px,1.55vw,25px);line-height:1.4;padding:30px 9%;top:0;
+           display:flex;flex-direction:column;justify-content:center;text-align:center;
+           background:radial-gradient(ellipse at center,rgba(11,10,12,.75) 25%,transparent 75%)}
+  .overlay .by,.lead .by{display:block;margin-top:12px;font-size:12px;letter-spacing:.06em;color:var(--dim)}
+  .lead.quote{font-size:clamp(17px,1.55vw,25px);line-height:1.4;max-width:24em;text-align:center;justify-self:center}
+  /* without the feed, the quotation keeps its place on the left, in the middle of the page */
+  body.nofeed .right:has(> .lead.quote){display:grid;grid-template-columns:minmax(0,1fr) auto;
+       align-items:center;column-gap:4vw}
+  body.nofeed .right:has(> .lead.quote) > .grid{grid-column:2;grid-row:1;align-self:center}
+  body.nofeed .right:has(> .lead.quote) > .lead{grid-column:1;grid-row:1}
+
+  /* right — the media grid, two by two, with the sources underneath */
+  .right{display:flex;flex-direction:column;gap:14px;min-height:0}
+  .grid{flex:1;display:grid;grid-template-columns:repeat(var(--cols,2),1fr);
+        grid-auto-rows:auto;align-content:center;gap:16px 14px;min-height:0}
+  /* the cell hugs its image, so a caption sits under the picture, not the cell */
+  .cell{position:relative;display:grid;grid-template-columns:auto;justify-content:center;
+        align-content:start;gap:6px;min-height:0}
+  .cell img{display:block;width:auto;max-width:100%;height:auto;max-height:var(--mh,36vh);min-height:0}
+  .cell .cap{width:0;min-width:100%}
+  body.nofeed .cell img{max-height:var(--mh,39vh)}
+  /* fill: the image takes its cell's full width (the cell sets the size, not a height cap) */
+  .cell.fill{grid-template-columns:1fr;justify-content:stretch}
+  .cell.fill img{width:100%;max-width:none;max-height:none !important}
+  /* rows: stacked images share the height in proportion to their shapes, so they come out
+     the same width and can never grow past the page, whatever the screen */
+  .grid.rows{align-content:stretch;width:100%;align-self:center;
+             max-width:calc((100vh - 6.8vh - 82px) / var(--hsum, 1))}   /* centred once height-limited */
+  /* uniform: every image in an identical box and every caption in an identical slot, so
+     nothing moves with an image's shape or a caption's length; the grid stays the shape
+     the boxes need, so it never runs off a short screen */
+  .grid.uniform{width:100%;align-self:center;
+                max-width:calc(((100vh - 6.8vh - 70px - var(--rx, 0px) - var(--gr) * 56px) / var(--gr))
+                               * var(--ar) * var(--gc) + (var(--gc) - 1) * 14px)}
+  .page.refs-on .grid.uniform{--rx:140px}
+  .grid.uniform .cell{grid-template-columns:1fr;justify-content:stretch;align-content:start}
+  .grid.uniform .cell img{width:100%;height:auto;aspect-ratio:var(--ar);object-fit:cover;
+                          max-width:none;max-height:none !important}
+  .grid.uniform .cell .cap{min-height:2.75em}
+  /* beside a uniform grid the source line sits at the foot of the column, out of the flow,
+     so pages with and without one place their pictures identically */
+  .right:has(> .grid.uniform){position:relative}
+  .right:not(:has(.pubs)) > .grid.uniform ~ .source{position:absolute;left:0;right:0;bottom:0}
+  /* a cell spanning several uniform cells: its picture fills exactly the space they take */
+  .grid.uniform .cell.cover{position:relative;min-height:0}
+  .grid.uniform .cell.cover img{position:absolute;inset:0;width:100%;height:100%;aspect-ratio:auto;object-fit:cover}
+  .grid.rows .cell{grid-template-columns:1fr;grid-template-rows:minmax(0,1fr) auto;justify-content:stretch;min-height:0}
+  .grid.rows .cell img{width:100%;height:100%;max-width:none;max-height:none !important;
+                       object-fit:contain;object-position:left bottom}
+  .grid.rows .cell.ytcell{display:flex;justify-content:center;align-items:center}
+  .grid.rows .cell.ytcell .yt{height:100%;width:auto;max-width:100%;aspect-ratio:16/9}
+  .grid.rows .cell.center img{object-position:center}
+  body.nofeed .page.sbs .grid.rows{grid-template-columns:var(--sbs) !important;
+       grid-template-rows:auto !important;max-width:none;align-content:center}
+  body.nofeed .page.sbs .grid.rows .cell{grid-template-rows:auto}
+  body.nofeed .page.sbs .grid.rows .cell img{height:auto;aspect-ratio:auto}
+  body.nofeed .page.sbs .grid.rows .cell.ytcell .yt{height:auto;width:100%}
+  /* invert: white diagram backgrounds turn black, black lines and text turn white */
+  .cell.invert img{filter:invert(1) hue-rotate(180deg)}
+  body.nofeed .page.refs-on .cell img{max-height:min(var(--mh,39vh),29vh)}   /* room for the QR cards */
+  body:not(.nofeed) .page:has(> .feed).refs-on .cell img{max-height:var(--mh,36vh)}
+  /* text cards: lists that belong beside the pictures */
+  .cell.note{display:block;align-self:stretch;background:#121116;border:1px solid var(--line);
+             padding:16px 18px;font-size:13px;line-height:1.6;color:var(--dim)}
+  .cell.note b{display:block;color:var(--ink);font-weight:400;font-size:15px;margin-bottom:10px}
+  .cell.note i{font-style:italic}
+  .cell.note span{display:block;margin-top:10px;color:var(--ink);letter-spacing:.04em;font-size:11px;
+                  text-transform:uppercase}
+  /* publications: buttons that open the paper in a new tab */
+  .pubs{flex:0 0 auto;display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px}
+  .pubs a{display:block;padding:10px 15px;border:1px solid var(--line);
+          color:var(--ink);text-decoration:none;font-size:12.5px;line-height:1.35;cursor:pointer}
+  .pubs a:hover{border-color:var(--accent);color:#fff}
+  .pubs a small{display:block;margin-top:5px;font-size:11px;letter-spacing:.03em;color:var(--dim)}
+  /* the opening ring: every image in the talk, standing like spokes around a tilted circle,
+     turning slowly — above the live feed, behind the title */
+  .ringwrap{position:absolute;inset:0;perspective:1500px;perspective-origin:50% 42%;
+            pointer-events:none;z-index:1;overflow:hidden}
+  .ring{position:absolute;left:50%;top:45%;width:0;height:0;transform-style:preserve-3d;
+        animation:ring-spin 180s linear infinite}
+  @keyframes ring-spin{from{transform:rotateX(-22deg) rotateY(0deg)}
+                       to{transform:rotateX(-22deg) rotateY(-360deg)}}
+  .ring img{position:absolute;width:var(--cw);height:var(--ch);left:calc(var(--cw) / -2);
+            top:calc(var(--ch) / -2);object-fit:cover;opacity:.9;
+            transform:rotateY(var(--a)) translateX(var(--r))}
+  @media (prefers-reduced-motion:reduce){.ring{animation:none;transform:rotateX(-22deg)}}
+  .page:has(.ringwrap) > .right{position:relative;z-index:2}
+  .page:has(.ringwrap) .cover h1{text-shadow:0 0 40px rgba(0,0,0,.85)}
+  /* subtitles: every word the audience reads */
+  #deck :is(.cover h1,.cover p,.overlay,.lead,.cap,.source,.pubs a,.pubs a small,.by){
+    font-family:Arial,Helvetica,sans-serif;color:#ffff00;font-weight:400;
+    -webkit-text-stroke:.085em #000;paint-order:stroke fill;
+    text-shadow:0 0 40px rgba(0,0,0,.6)}
+  #deck .cover h1{letter-spacing:0}
+  #deck .cap{font-size:12.5px;letter-spacing:.01em}
+  #deck .source{font-size:13px}
+  #deck :is(.overlay,.lead) em{color:#ffff00}
+  /* the title page */
+  .cover{flex:1;display:flex;flex-direction:column;justify-content:flex-end;padding:0 0 7vh 1vw;min-height:0}
+  .cover h1{font-weight:300;font-size:clamp(40px,5.2vw,88px);line-height:1.02;letter-spacing:-.01em;margin:0 0 26px}
+  .cover p{margin:0;color:var(--dim);font-size:15px;letter-spacing:.06em}
+  /* a film that takes the whole page */
+  .film{position:relative;background:#000 center/contain no-repeat;border:1px solid var(--line)}
+  .yt{position:relative;width:100%;aspect-ratio:16/9;background:#000 center/cover no-repeat}
+  .yt iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
+  .film .yt{position:absolute;inset:0;aspect-ratio:auto;background:none}
+  .film video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000}
+  .clip:has(.yt){width:100%}
+  .clip img{width:100%;height:auto;max-height:72vh;object-fit:contain;display:block}
+  .cap{font-size:11px;line-height:1.35;letter-spacing:.02em;color:var(--faint);flex:0 0 auto}
+  .source{flex:0 0 auto;font-size:12px;color:var(--dim);border-top:1px solid var(--line);
+          padding-top:10px}
+  .source i{font-style:italic}
+
+  /* the references panel — raised when a book is held up to the phone */
+  .refs{position:absolute;right:16px;left:16px;bottom:16px;display:none;gap:12px;z-index:5;
+        flex-wrap:wrap;justify-content:flex-end}
+  .page.refs-on .refs{display:flex}
+  .ref{width:108px;background:#fff;padding:8px 8px 6px;text-align:center}
+  .ref img{width:100%;display:block}
+  .ref span{display:block;margin-top:5px;font-size:9px;line-height:1.25;color:#111;
+            letter-spacing:.02em}
+
+  .todo{display:flex;align-items:center;justify-content:center;border:1px dashed var(--line);
+        color:var(--faint);font-size:13px;letter-spacing:.16em;text-transform:uppercase}
+
+  /* chrome */
+  #hint{position:fixed;top:14px;right:18px;z-index:40;font-size:11px;letter-spacing:.07em;
+        color:var(--faint);opacity:0}
+  body.hint #hint{opacity:1}
+  #tag{position:fixed;left:18px;top:14px;z-index:40;font-size:11px;letter-spacing:.14em;
+       text-transform:uppercase;color:var(--faint);opacity:0}
+  body.hint #tag{opacity:1}
+  #pick{position:fixed;inset:0;display:none;align-items:center;justify-content:center;
+        background:rgba(11,10,12,.96);z-index:60}
+  body.pick #pick{display:flex}
+  #pick ul{list-style:none;margin:0;padding:0;max-width:60ch}
+  #pick li{padding:10px 14px;border:1px solid var(--line);margin-bottom:8px;font-size:14px}
+  #pick li:hover{border-color:var(--accent)}
+  #map{position:fixed;inset:0;display:none;grid-template-columns:repeat(4,1fr);gap:12px;
+       padding:40px;background:rgba(11,10,12,.97);z-index:50}
+  body.map #map{display:grid}
+  .card{border:1px solid var(--line);padding:14px;font-size:12px;color:var(--dim);
+        display:flex;flex-direction:column;justify-content:space-between;min-height:116px}
+  .card:hover{border-color:var(--accent);color:var(--ink)}
+  .card b{display:block;font-weight:400;font-size:15px;color:var(--ink);margin-bottom:8px}
+</style>
+</head>
+<body>
+<div id="deck"></div>
+<div id="map"></div>
+<div id="pick"><ul></ul></div>
+<div id="tag"></div>
+<div id="frame"><b>framing</b> &nbsp; arrows move · turn the cloud &nbsp;·&nbsp; + − zoom &nbsp;·&nbsp;
+  0 reset &nbsp;·&nbsp; a fit whole frame &nbsp;·&nbsp; v done</div>
+<div id="hint">click · ← back · u sound · n no feed · r phone · g look · c camera · v frame · m mirror · q refs · esc groups · f full</div>
+
+<script type="module">
+import { openR3D, PointCloud } from './r3d.js';
+// One group, one page. Left is the live 3D feed from the phone; right is a
+// two-by-two grid of media that keeps its cells, so an image can stay put
+// while the ones around it change.
+// The credit as the collective site gives it, which ends the names with "+++"
+const LLW_CREDIT = `Long Live the Web, Athens, 2026, in collaboration with SOFTER, hosted and
+  co-organised with the team of Klif<br>Αλεξάνδρα Ολυμπία Περιστεράκη, Kostis, Αλεξία Παντελιά,
+  Iliana Papadopoulou, Eleni Korda, Eirini Parthenidou +++`;
+
+const LLW_LINKS = [
+  { title: 'SOFTER', where: 'A network for softer digital futures', url: 'https://www.softer.global/' },
+  { title: 'Long Live the Web', where: 'Event page, Athens, April 2026', url: 'https://softer.metalabel.com/long-live-the-web' },
+  { title: 'are.na', where: 'The channel: references and research', url: 'https://www.are.na/iliana-pap/long-live-the-web' },
+  { title: 'Weaving Webs of Wonder', where: 'The collective website, the webpages made in the workshops',
+    url: 'https://long-live-the-web.github.io/weaving-webs-of-wonder/' },
+];
+
+// How to bring the phone in, shown in the feed box until it is connected
+const FEED_HOWTO = `<ol class="how">
+  <li>On the iPhone, open <b>Record3D</b> → Settings → Live RGBD Video Streaming → <b>Wi-Fi</b></li>
+  <li>Phone and this computer on the <b>same network</b> — the phone’s Personal Hotspot is safest</li>
+  <li>Record tab → press the <b>red button</b> → it says “Waiting for connection”</li>
+  <li>Here, press <b>r</b> and type the <b>IP address</b> shown above the button, e.g. 192.168.1.6</li>
+  <li>On the published site, <b>allow local network access</b> when Chrome asks</li>
+  <li>Then <b>v</b> to turn the view · <b>m</b> mirror · <b>g</b> looks · <b>k</b> colours on page 6</li>
+  </ol>
+  <p class="how-alt">No phone? <b>c</b> uses a webcam instead · <b>n</b> hides the feed altogether</p>`;
+
+const GROUPS = [
+  {
+    id: '0',
+    title: 'Machinic territories we inhabit',
+    feed: {},
+    cover: { title: 'Machinic territories<br>we inhabit', sub: 'Iliana Papadopoulou<br>Promise<br>Romantso, Athens, 24 October 2026' },
+    ring: true,
+  },
+  {
+    id: '1',
+    title: 'Prometheus / Epimetheus',
+    feed: {},
+    uniform: 4 / 3,
+    grid: [{ m: '1_1' }, { m: '1_2' }, { m: '1_3' }, { m: '1_4' }],
+    source: `Bernard Stiegler in <i>The Ister</i>, dir. David Barison & Daniel Ross, 2004`,
+    refs: [
+      { qr: 'ister', label: 'The Ister (2004)' },
+      { qr: 'clip',  label: 'the clip' },
+      { qr: 'tt1',   label: 'Technics and Time, 1' },
+    ],
+  },
+  {
+    id: '2',
+    title: 'Infrastructures',
+    feed: {},
+    uniform: 4 / 3,
+    // 1_4 holds its cell from group 1; the other three are replaced.
+    grid: [
+      { m: '2_1', cap: 'Lamda Hellix data centre, Athens, opened October 2021' },
+      { m: '2_2', cap: 'Temple of Hephaestus, Athens, 5th c. BC' },
+      { m: '2_3', cap: 'Ellinikon Metropolitan Park under construction, May 2024' },
+      { m: '1_4', hold: true },
+    ],
+    refs: [
+      { qr: '2_1', label: 'data centre' },
+      { qr: '2_2', label: 'Hephaisteion' },
+      { qr: '2_3', label: 'Ellinikon' },
+    ],
+  },
+  {
+    id: '3',
+    title: 'Archival mediums',
+    feed: {},
+    cols: 3,
+    uniform: 3 / 2,
+    split: '36fr 64fr',
+    videos: [
+      { m: '3_v1', trim: '666 / 1356', cap: 'Apple Photos, Memories, assembled without being asked' },
+      { m: '3_v2', trim: '666 / 1356', cap: 'Google Photos, People &amp; pets, clustered and waiting to be named' },
+    ],
+    grid: [
+      { m: '3_1', cap: 'Chauvet cave, The Art Newspaper' },
+      { m: '3_2', cap: 'Etruscan inscription' },
+      { m: '3_3', cap: 'Among the oldest photographs taken in Alabama, Insider' },
+      { m: '3_4', cap: 'Muybridge, 1878, Wired' },
+      { m: '3_5', cap: '2001: A Space Odyssey, 1968, 2001archive.org' },
+      { m: '3_6', cap: '3D scan of the Bartlett, 2017, UCL' },
+    ],
+    refs: [
+      { qr: 'chauvet',   label: 'Chauvet' },
+      { qr: 'oldphoto',  label: 'oldest photographs' },
+      { qr: 'muybridge', label: 'Muybridge' },
+      { qr: 'odyssey',   label: '2001 effects' },
+      { qr: 'bartlett',  label: 'Bartlett 3D scan' },
+    ],
+  },
+  {
+    id: '4',
+    title: 'ARchive · scans and labels',
+    feed: {},
+    cols: 1,
+    gap: '10px',
+    // each image's height-to-width (×1000: weights under 1 only claim part of the space),
+    // so both come out the same width
+    rows: [398, 228],
+    split: '29fr 71fr',
+    grid: [
+      { m: '4_clusters_dark' },
+      { m: '4_timeline_dark' },
+    ],
+  },
+  {
+    id: '5',
+    title: 'ARchive · the archive',
+    feed: {},
+    cols: '1.777fr 2.597fr',            // in proportion to each image's shape, so the heights match
+    split: '29fr 71fr',
+    grid: [
+      { m: '4_archive', fill: true },
+      { m: '4_1', fill: true },
+    ],
+    links: [
+      { title: 'ARchive',
+        where: 'MSc thesis, B-Pro Show 2021, The Bartlett School of Architecture, UCL',
+        url: 'https://bpro2021.bartlettarchucl.com/architectural-computation/iliana-papadopoulou' },
+      { title: 'An exploration of 3D scanning as a medium to record spatial memory and form an inhabitable archive through space and time',
+        where: 'Paper, EAEA16, Royal Danish Academy, Copenhagen, 2023',
+        url: 'https://adk.elsevierpure.com/en/publications/an-exploration-of-3d-scanning-as-a-medium-to-record-spatial-memor' },
+      { title: 'ARchive: Human-Building Interaction Through Lived Archival Systems Across Space and Time',
+        where: 'Book chapter, <i>Human-Building Interaction</i>, Springer, 2026',
+        url: 'https://link.springer.com/chapter/10.1007/978-3-032-16863-4_12' },
+      { title: 'London Creates',
+        where: 'Exhibition, Archisource Drawing of the Year 2026, The Truman Brewery, London, July 2026',
+        url: 'https://archisource.org/drawingoftheyear2026/london-creates' },
+    ],
+    refs: [
+      { qr: 'archive-thesis',  label: 'MSc thesis, 2021' },
+      { qr: 'archive-paper',   label: 'EAEA16 paper, 2023' },
+      { qr: 'archive-chapter', label: 'Springer chapter, 2026' },
+    ],
+  },
+  {
+    id: '6',
+    title: 'Segmentation',
+    feed: { look: 'segment' },              // the live feed coloured like a segmentation
+    cols: 1,
+    rows: [562, 669],                       // the video's and the diagram's height-to-width
+    sbs: '1.778fr 1.494fr',                 // without the feed: side by side, equal heights
+    grid: [
+      { yt: 'T8iL0ymwkz4', poster: '5_segmentation' },
+      { m: '5_structure', center: true },
+    ],
+  },
+  {
+    id: '7',
+    title: 'ARchive · the app',
+    film: { yt: 'YMwLQ9-NuIY', start: 20, poster: '6_app' },
+  },
+  {
+    id: '8',
+    title: 'Stavros · EAXO residency',
+    split: '28fr 72fr',
+    videos: [{ m: '8c_video' }],
+    cols: 3,
+    grid: [
+      { m: '8c_1', mh: 62 },
+      { m: '8c_2', mh: 62 },
+      { m: '8c_3', mh: 62 },
+    ],
+    links: [
+      { title: 'EAXO', where: 'Artist residency, Stavros, Crete', url: 'https://www.eaxo.dk/' },
+      { title: 'Stavros, Chania', where: 'Wikipedia, population 543 (2021), the beach of Zorba the Greek, 1964',
+        url: 'https://en.wikipedia.org/wiki/Stavros,_Chania' },
+    ],
+  },
+  {
+    id: '9',
+    title: 'were you here',
+    split: '38fr 62fr',
+    videos: [{ m: '8_video', cap: 'were you here, 3D scans of buildings in Stavros, each with its coordinates, 2025' }],
+    cols: 3,
+    grid: [
+      { m: '8_repo', mh: 19, cap: 'online-source-analysis, scraping and clustering what is written about Stavros' },
+      { m: '8_code', mh: 19, cap: 'TF-IDF and K-Means: thousands of sentences sorted into ten clusters' },
+      { m: '8_cluster', mh: 19, cap: 'Cluster 3, an EU price notice beside Zorba’s dance on Stavros beach' },
+      { m: '8_beach', mh: 19, cap: 'Stavros beach and Vardies, photo G Da / Panoramio, CC BY-SA 3.0' },
+      { m: '8_cleanup', mh: 19, cap: 'Sailors from the US naval base at Souda Bay clean Stavros beach, May 2026, U.S. Navy, public domain' },
+    ],
+    links: [
+      { title: 'Το Χρονικό του Σταυρού',
+        where: 'Letter, Χανιώτικα Νέα, 30 Jan 2020, the residents’ account: land contested since 1979 by the parish, the State and the monastery',
+        url: 'https://www.haniotika-nea.gr/to-chroniko-toy-stayroy/' },
+      { title: 'Ποια είναι η ξεκάθαρη αλήθεια για τον Σταυρό',
+        where: 'Letter, Χανιώτικα Νέα, 15 Feb 2020, the parish’s account: the settlers as encroachers',
+        url: 'https://www.haniotika-nea.gr/poia-einai-i-xekathari-alitheia-gia-ton-stayro/' },
+      { title: 'Seaside house for sale in Stavros Akrotiri',
+        where: 'Listing, €450,000, ends by pointing buyers to the Greek Golden Visa',
+        url: 'https://de.ktimatoemporiki.gr/property/seaside-house-for-sale-in-stavros-akrotiri-id-04-10967' },
+      { title: 'Grundstück am Meer zum Verkauf in Stavros',
+        where: 'Listing in German, a seafront plot at €1,400,000',
+        url: 'https://de.ktimatoemporiki.gr/property/land-next-to-the-sea-for-sale-in-stavros-id-03-2717' },
+      { title: 'online-source-analysis',
+        where: 'Code, GitHub, 2025',
+        url: 'https://github.com/ilianakp/online-source-analysis' },
+    ],
+  },
+  {
+    id: '10',
+    title: 'were you here · the film',
+    film: { yt: 'ehQHP4elIQ8', poster: '10_poster' },
+  },
+  {
+    id: '11',
+    title: 'Long Live the Web',
+    portrait: true,
+    tall: true,
+    three: true,
+    videos: [{ m: '12_workshop' }],
+    cols: 4,
+    uniform: 3 / 4,
+    grid: [{ m: '11_p1' }, { m: '11_p2' }, { m: '11_p3' }, { m: '11_p4' }],
+    source: LLW_CREDIT,
+    links: LLW_LINKS,
+  },
+  {
+    id: '12',
+    title: 'Weaving Webs of Wonder',
+    solo: true,
+    cols: 6,
+    uniform: 16 / 10,
+    bare: true,
+    grid: [{ m: '13_site', span: 2, rows: 2, cover: true },
+           ...[1, 2, 3, 4, 5, 6, 7, 8].map((n) => ({ m: `13_${n}` }))],
+    source: LLW_CREDIT,
+    inset: true,
+    three: true,
+    links: LLW_LINKS,
+  },
+  {
+    id: '13',
+    title: 'Long Live the Web · the site',
+    film: { v: '14_site', poster: '13_site' },
+  },
+  {
+    id: '14',
+    title: 'Coda · point clouds in private clouds',
+    // other passages from the book, verified, to swap in:
+    //   “The world appears only as adumbrations of the narcissist’s self, which is incapable
+    //    of recognizing the Other in his or her otherness.”
+    //   “The desire for the Other is giving way to the comfort of the Same.”
+    //   “There is no such thing as data-driven thinking.”
+    //   “The inner music of things sounds only when you close your eyes.”
+    feed: { quote: true, overlay: `“…the Other is robbed of otherness and degrades into a mirror of the One —
+      a mirror affirming the latter’s image.”<span class="by">Byung-Chul Han, <i>The Agony of Eros</i></span>` },
+    cols: 1,
+    grid: [{ src: 'd/v7.svg', mh: 90, center: true }],
+  },
+];
+
+const deck = document.getElementById('deck');
+
+const cellHTML = (c, slot) => {
+  if (!c) return '<div class="cell"></div>';
+  const span = (c.span || c.rows) ? ` style="${c.span ? `grid-column:span ${c.span};` : ''}` +
+    `${c.rows ? `grid-row:span ${c.rows};` : ''}"` : '';
+  if (c.text) return `<div class="cell note"${span}>${c.text}</div>`;
+  if (c.yt) return `<div class="cell ytcell"${span}><div class="yt" data-yt="${c.yt}" data-start="${c.start || 0}"` +
+    (c.poster ? ` style="background-image:url('m/${c.poster}.jpg')"` : '') + `></div></div>`;
+  const cls = ['cell', c.hold && 'hold', c.fill && 'fill', c.invert && 'invert', c.cover && 'cover', c.center && 'center'].filter(Boolean).join(' ');
+  return `<div class="${cls}"${span}><img src="${c.src || `m/${c.m}.jpg`}" alt=""` +
+    (c.mh ? ` style="--mh:${c.mh}vh"` : '') + `>` +
+    (c.cap || slot ? `<span class="cap">${c.cap || ''}</span>` : '') + `</div>`;
+};
+
+function ringHTML() {
+  const seen = new Set(), ids = [];
+  for (const g of GROUPS) for (const c of [...(g.grid || []), ...(g.videos || [])]) {
+    if (c.m && (c.img || !g.videos?.includes(c)) && !seen.has(c.m)) { seen.add(c.m); ids.push(c.m); }
+  }
+  const list = ids, n = ids.length;              // each image once, in the order of the talk
+  return `<div class="ringwrap" style="--r:min(31vw,52vh);--cw:min(6.8vw,12vh);--ch:min(4.55vw,8vh)"><div class="ring">` +
+    list.slice(0, n).map((m, i) =>
+      `<img src="th/${m}.jpg" alt="" loading="eager" style="--a:${(i * 360 / n).toFixed(2)}deg">`).join('') +
+    `</div></div>`;
+}
+
+deck.innerHTML = GROUPS.map((g, i) => {
+  if (g.todo) return `<section class="page solo" data-i="${i}">
+      <div class="todo">${g.id} &nbsp;·&nbsp; ${g.title} &nbsp;—&nbsp; ${g.todo}</div>
+    </section>`;
+  // a film across the whole page; it is loaded only while its page is showing
+  if (g.film) return `<section class="page solo" data-i="${i}">
+      <div class="film" style="background-image:url('m/${g.film.poster}.jpg')">
+        ${g.film.v
+          ? `<video src="m/${g.film.v}.webm" loop muted playsinline preload="auto"></video>`
+          : `<div class="yt" data-yt="${g.film.yt}" data-start="${g.film.start || 0}"></div>`}
+      </div>
+    </section>`;
+  const refs = (g.refs || []).map((r) =>
+    `<div class="ref"><img src="qr/${r.qr}.png" alt=""><span>${r.label}</span></div>`).join('');
+  const clips = (g.videos || []).map((v) =>
+    `<div class="clip">` + (v.yt
+      ? `<div class="yt" data-yt="${v.yt}" data-start="${v.start || 0}"` +
+        (v.poster ? ` style="background-image:url('m/${v.poster}.jpg')"` : '') + `></div>`
+      : v.img
+      ? `<img src="m/${v.m}.jpg" alt="">`
+      : `<video src="m/${v.m}.webm" autoplay loop muted playsinline` +
+        (v.trim ? ` class="trim" style="--ar:${v.trim}"` : '') + `></video>`) +
+    (v.cap ? `<span class="cap">${v.cap}</span>` : '') + `</div>`).join('');
+  const left = g.solo ? '' : g.videos
+    ? `<div class="clips${g.tall ? ' tall' : ''}">${clips}</div>`
+    : `<div class="feed empty">
+      <div class="ph"><b>live 3D feed</b><span>not connected</span>${FEED_HOWTO}</div>
+      ${g.feed?.overlay ? `<div class="overlay${g.feed.quote ? ' quote' : ''}">${g.feed.overlay}</div>` : ''}
+      <div class="refs">${refs}</div>
+    </div>`;
+  const ring = g.ring ? ringHTML() : '';
+  return `<section class="page${g.solo ? ' solo' : ''}${g.portrait ? ' portrait' : ''}${g.sbs ? ' sbs' : ''}" data-i="${i}"` +
+    `${g.split || g.sbs ? ` style="${g.split ? `--split:${g.split};` : ''}${g.sbs ? `--sbs:${g.sbs}` : ''}"` : ''}>
+    ${left}
+    ${ring}
+    <div class="right${g.inset ? ' inset' : ''}">
+      ${g.feed?.overlay ? `<div class="lead${g.feed.quote ? ' quote' : ''}">${g.feed.overlay}</div>` : ''}
+      ${g.cover ? `<div class="cover"><h1>${g.cover.title}</h1><p>${g.cover.sub || ''}</p></div>`
+                : `<div class="grid${g.rows ? ' rows' : ''}${g.uniform ? ' uniform' : ''}" style="${typeof g.cols === 'string' ? `grid-template-columns:${g.cols}`
+                    : `--cols:${g.cols || 2}`}${g.gap ? `;gap:${g.gap}` : ''}` +
+                    `${g.rows ? `;grid-template-rows:${g.rows.map((r) => `minmax(0,${r}fr)`).join(' ')}` +
+                      `;--hsum:${g.rows.reduce((a, b) => a + b, 0) / 1000}` : ''}` +
+                    `${g.uniform ? `;--ar:${g.uniform};--gc:${g.cols || 2};` +
+                      `--gr:${Math.ceil((g.grid || []).length / (g.cols || 2))}` : ''}">` +
+                    `${(g.grid || []).map((c) => cellHTML(c, !!g.uniform && !g.bare)).join('')}</div>`}
+      ${g.source ? `<div class="source">${g.source}</div>` : ''}
+      ${g.links ? `<div class="pubs${g.three ? ' fixed' : ''}">${g.links.map((l) =>
+        `<a href="${l.url}" target="_blank" rel="noopener">${l.title}` +
+        (l.where ? `<small>${l.where}</small>` : '') + `</a>`).join('')}</div>` : ''}
+      ${refs ? `<div class="refs">${refs}</div>` : ''}
+    </div>
+  </section>`;
+}).join('');
+
+document.getElementById('map').innerHTML = GROUPS.map((g, i) =>
+  `<div class="card" data-i="${i}"><b>${g.id} · ${g.title}</b>
+   <span>${g.todo || ((g.grid || []).length + ' media')}</span></div>`).join('');
+
+let k = 0, stream = null;
+const SAVED = 'promise.feed.camera';
+const FRAME = 'promise.feed.frame';
+const PHONE = 'promise.feed.phone';     // Record3D address, e.g. 192.168.1.20
+const SOURCE = 'promise.feed.source';   // 'phone' or 'camera', whichever was chosen last
+const NOFEED = 'promise.nofeed';
+const LOOK = 'promise.feed.look2';      // 0 shaded surface · 1 grey dots by depth · 2 grey dots · 3 colour dots
+let cloud = null, link = null, pageLook = null;
+const remember = (k, v) => { try { localStorage.setItem(k, v); } catch (e) { /* ignore */ } };
+const recall = (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } };
+// #nofeed in the address starts without the feed, for a computer that has never seen the deck
+if (recall('promise.nofeed') || location.hash === '#nofeed') document.body.classList.add('nofeed');
+
+// Pan, zoom and fit for the feed, set once against the real phone and kept.
+let fr = { x: 0, y: 0, z: 1, fit: false };
+try { Object.assign(fr, JSON.parse(localStorage.getItem(FRAME) || '{}')); } catch (e) { /* ignore */ }
+function applyFrame() {
+  const r = document.documentElement.style;
+  r.setProperty('--fx', fr.x + 'px');
+  r.setProperty('--fy', fr.y + 'px');
+  r.setProperty('--fz', fr.z.toFixed(3));
+  document.body.classList.toggle('fitall', !!fr.fit);
+  cloud?.setView({ yaw: 14 + fr.x * 0.25, pitch: -4 + fr.y * 0.25, zoom: fr.z,
+                   mirror: document.body.classList.contains('mirror') });
+  try { localStorage.setItem(FRAME, JSON.stringify(fr)); } catch (e) { /* ignore */ }
+}
+applyFrame();
+
+function show(n) {
+  k = Math.max(0, Math.min(GROUPS.length - 1, n));
+  deck.querySelectorAll('.page').forEach((el, i) => el.classList.toggle('on', i === k));
+  document.getElementById('tag').textContent = `${GROUPS[k].id} · ${GROUPS[k].title}`;
+  attach();                                   // the feed follows you from page to page
+  pageLook = GROUPS[k].feed?.look || null;
+  cloud?.setLook(pageLook);
+  deck.querySelectorAll('.page video').forEach((v) => {
+    if (v.srcObject) return;                    // the live feed is not a clip
+    if (v.closest('.page').classList.contains('on')) { v.currentTime = 0; v.play().catch(() => {}); }
+    else v.pause();
+  });
+  // YouTube videos play from their start point when their page comes up,
+  // loop back to it, and are removed when the page goes
+  deck.querySelectorAll('.yt').forEach((w) => {
+    const on = w.closest('.page').classList.contains('on');
+    if (on && !w.player) playYT(w);
+    if (!on && w.player) { w.player.destroy?.(); w.player = null; w.innerHTML = ''; }
+  });
+}
+
+let ytApi;
+function loadYT() {
+  ytApi ??= new Promise((ok) => {
+    window.onYouTubeIframeAPIReady = ok;
+    const s = document.createElement('script');
+    s.src = 'https://www.youtube.com/iframe_api';
+    document.head.append(s);
+  });
+  return ytApi;
+}
+
+async function playYT(w) {
+  w.player = 'loading';
+  await loadYT();
+  if (w.player !== 'loading') return;                 // the page was left while loading
+  const host = document.createElement('div');
+  w.innerHTML = ''; w.append(host);
+  const start = +w.dataset.start || 0;
+  w.player = new YT.Player(host, {
+    videoId: w.dataset.yt, width: '100%', height: '100%',
+    playerVars: { autoplay: 1, mute: 1, controls: 0, start, rel: 0, playsinline: 1,
+                  modestbranding: 1, iv_load_policy: 3, disablekb: 1 },
+    events: {
+      onReady: (e) => { e.target.mute(); e.target.playVideo(); },
+      // YouTube's own loop restarts at 0:00; this goes back to the chosen start
+      onStateChange: (e) => {
+        if (e.data === YT.PlayerState.ENDED) { e.target.seekTo(start, true); e.target.playVideo(); }
+      },
+    },
+  });
+}
+
+// One camera stream, moved into whichever page is showing. A virtual camera
+// (OBS, Record3D) shows up here like any other device.
+function attach() {
+  const page = deck.querySelector('.page.on');
+  const box = page?.querySelector('.feed');
+  if (!box) return;
+  if (cloud) {
+    box.querySelector('video')?.remove();
+    box.prepend(cloud.canvas);
+    box.classList.remove('empty');
+    const ph = box.querySelector('.ph'); if (ph) ph.style.display = 'none';
+    return;
+  }
+  if (!stream) { box.classList.add('empty'); return; }
+  let v = box.querySelector('video');
+  if (!v) {
+    v = document.createElement('video');
+    v.autoplay = true; v.muted = true; v.playsInline = true;
+    box.prepend(v);
+  }
+  v.srcObject = stream;
+  box.classList.remove('empty');
+  const ph = box.querySelector('.ph'); if (ph) ph.style.display = 'none';
+}
+
+async function pick() {
+  try { (await navigator.mediaDevices.getUserMedia({ video: true }))
+          .getTracks().forEach((t) => t.stop()); } catch (e) { /* denied */ }
+  const cams = (await navigator.mediaDevices.enumerateDevices())
+    .filter((d) => d.kind === 'videoinput');
+  const ul = document.querySelector('#pick ul');
+  ul.innerHTML = cams.length
+    ? cams.map((c, i) => `<li data-id="${c.deviceId}">${c.label || 'camera ' + (i + 1)}</li>`).join('')
+    : '<li>no camera found — plug the phone in, or start the virtual camera</li>';
+  document.body.classList.add('pick');
+  ul.onclick = async (e) => {
+    const li = e.target.closest('li[data-id]'); if (!li) return;
+    e.stopPropagation();                      // choosing a camera is not a page turn
+    document.body.classList.remove('pick');
+    await use(li.dataset.id);
+    try { localStorage.setItem(SAVED, li.dataset.id); } catch (err) { /* private mode */ }
+  };
+}
+
+async function use(deviceId) {
+  dropPhone();
+  remember(SOURCE, 'camera');
+  stream?.getTracks().forEach((t) => t.stop());
+  stream = await navigator.mediaDevices.getUserMedia({
+    video: { deviceId: { exact: deviceId }, width: { ideal: 1920 } } });
+  deck.querySelectorAll('.feed video').forEach((v) => { v.srcObject = null; v.remove(); });
+  attach();
+  const track = stream.getVideoTracks()[0];
+  const tag = document.getElementById('tag');
+  const was = tag.textContent;
+  tag.textContent = track.label || 'camera attached';
+  document.body.classList.add('hint');
+  setTimeout(() => { tag.textContent = was; }, 2500);
+}
+
+function status(text) {
+  const ph = deck.querySelector('.page.on .feed .ph');
+  if (!ph) return;
+  ph.style.display = '';
+  ph.querySelector('span').textContent = text;
+  ph.closest('.feed').classList.add('empty');
+}
+
+function dropPhone() {
+  cloud?.dispose(); cloud = null;
+  link?.close(); link = null;
+}
+
+// Record3D → Settings → Live RGBD Video Streaming → Wi-Fi, then press record.
+// The address it lists above the button goes here.
+async function connectPhone(address) {
+  // From the published site this works only by IP address (192.168.…), and
+  // Chrome will ask to allow access to the local network — say yes.
+  status('connecting to ' + address + ' …' +
+    (location.protocol === 'https:' ? ' — allow local network access if Chrome asks' : ''));
+  dropPhone();
+  try {
+    link = await openR3D(address);
+  } catch (e) {
+    status(e.message === 'busy'
+      ? 'the phone is already streaming to another page — close it, or press record again'
+      : location.protocol === 'https:'
+        ? 'no answer from ' + address + ' — use the IP address, allow local network access ' +
+          '(lock icon → Site settings), and check both are on the same network'
+        : 'no answer from ' + address + ' — is Record3D waiting for a connection?');
+    return;
+  }
+  stream?.getTracks().forEach((t) => t.stop()); stream = null;
+  deck.querySelectorAll('.feed video').forEach((v) => { v.srcObject = null; v.remove(); });
+  cloud = new PointCloud(link.stream, link.meta);
+  cloud.setMode(+(recall(LOOK) || 0));
+  cloud.setLook(pageLook);
+  remember(PHONE, address); remember(SOURCE, 'phone');
+  link.pc.onconnectionstatechange = () => {
+    if (['failed', 'closed', 'disconnected'].includes(link?.pc.connectionState)) {
+      dropPhone(); status('the phone stopped streaming — r to reconnect');
+    }
+  };
+  attach(); applyFrame();
+}
+
+// let the phone go when the page closes, or it stays "busy" for the next one
+addEventListener('pagehide', () => link?.close());
+
+// for debugging the phone feed from the console: r3d()
+window.r3d = async () => {
+  if (!cloud || !link) return { connected: false };
+  const v = cloud.video, out = {
+    pc: link.pc.connectionState, ice: link.pc.iceConnectionState,
+    video: v.videoWidth + 'x' + v.videoHeight, ready: v.readyState, meta: link.meta,
+  };
+  (await link.pc.getStats()).forEach((r) => {
+    if (r.type === 'inbound-rtp' && r.kind === 'video')
+      Object.assign(out, { bytes: r.bytesReceived, frames: r.framesDecoded, codec: r.codecId });
+  });
+  if (v.videoWidth) {                       // sample a few pixels from each half
+    const c = document.createElement('canvas'); c.width = v.videoWidth; c.height = v.videoHeight;
+    const g = c.getContext('2d'); g.drawImage(v, 0, 0);
+    const at = (x, y) => Array.from(g.getImageData(Math.floor(x * c.width), Math.floor(y * c.height), 1, 1).data.slice(0, 3));
+    out.depthPx = [at(0.12, 0.5), at(0.25, 0.3), at(0.38, 0.7)];
+    out.colourPx = [at(0.62, 0.5), at(0.75, 0.3)];
+  }
+  return out;
+};
+
+// Reconnect to the camera chosen last time. Works once the browser has been
+// granted permission for this origin, which is what the first c does.
+(async () => {
+  if (recall(SOURCE) === 'phone' && recall(PHONE)) { connectPhone(recall(PHONE)); return; }
+  let id; try { id = localStorage.getItem(SAVED); } catch (e) { /* ignore */ }
+  if (id) { try { await use(id); } catch (e) { /* unplugged, or not allowed yet */ } }
+})();
+
+addEventListener('click', (e) => {
+  if (e.target.closest('#pick') || e.target.closest('#map') || e.target.closest('a')) return;
+  if (document.body.classList.contains('pick')) return;
+  if (document.body.classList.contains('map')) return;
+  if (document.body.classList.contains('framing')) return;
+  show(k + 1);
+});
+document.getElementById('map').addEventListener('click', (e) => {
+  const c = e.target.closest('.card'); if (!c) return;
+  e.stopPropagation(); document.body.classList.remove('map'); show(+c.dataset.i);
+});
+addEventListener('keydown', (e) => {
+  const key = e.key;
+  if (document.body.classList.contains('framing')) {      // framing takes the keys
+    const step = e.shiftKey ? 24 : 6;
+    if (key === 'ArrowLeft')  { e.preventDefault(); fr.x -= step; }
+    else if (key === 'ArrowRight') { e.preventDefault(); fr.x += step; }
+    else if (key === 'ArrowUp')    { e.preventDefault(); fr.y -= step; }
+    else if (key === 'ArrowDown')  { e.preventDefault(); fr.y += step; }
+    else if (key === '+' || key === '=') fr.z = Math.min(4, fr.z * 1.06);
+    else if (key === '-' || key === '_') fr.z = Math.max(0.3, fr.z / 1.06);
+    else if (key === '0') fr = { x: 0, y: 0, z: 1, fit: fr.fit };
+    else if (key === 'a') fr.fit = !fr.fit;
+    else if (key === 'v' || key === 'Escape') { document.body.classList.remove('framing'); return; }
+    applyFrame();
+    return;
+  }
+  if (key === 'v') { document.body.classList.add('framing'); return; }
+  if (key === 'ArrowRight' || key === ' ' || key === 'PageDown') { e.preventDefault(); show(k + 1); }
+  else if (key === 'ArrowLeft' || key === 'PageUp') { e.preventDefault(); show(k - 1); }
+  else if (key === 'q') deck.querySelector('.page.on')?.classList.toggle('refs-on');
+  else if (key === 'n') {
+    const on = document.body.classList.toggle('nofeed');
+    remember(NOFEED, on ? '1' : '');
+  }
+  else if (key === 'u') {                    // sound on/off for the video on this page
+    const pl = deck.querySelector('.page.on .yt')?.player;
+    if (pl?.isMuted) { pl.isMuted() ? (pl.unMute(), pl.setVolume(100)) : pl.mute(); }
+    deck.querySelectorAll('.page.on video').forEach((v) => { v.muted = !v.muted; });
+  }
+  else if (key === 'c') pick();
+  else if (key === 'r') {
+    const a = prompt('Record3D address (shown above its record button)', recall(PHONE) || '');
+    if (a && a.trim()) connectPhone(a.trim());
+  }
+  else if (key === 'm') { document.body.classList.toggle('mirror'); applyFrame(); }
+  else if (key === 'k') {                    // this page's feed colouring: segment → depth → grey
+    pageLook = { segment: 'depth', depth: null }[pageLook] ?? 'segment';
+    cloud?.setLook(pageLook);
+  }
+  else if (key === 'g') {
+    const next = ((+(recall(LOOK) || 0)) + 1) % 4;
+    remember(LOOK, String(next)); cloud?.setMode(next);
+  }
+  else if (key === 'Escape') { document.body.classList.remove('pick'); document.body.classList.toggle('map'); }
+  else if (key === 'f') document.documentElement.requestFullscreen?.();
+});
+addEventListener('mousemove', () => {
+  document.body.classList.add('hint');
+  clearTimeout(window._h); window._h = setTimeout(() => document.body.classList.remove('hint'), 2000);
+});
+show(0);
+</script>
+</body>
+</html>

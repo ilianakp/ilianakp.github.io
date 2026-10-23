@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>Promise — cue cards</title>
+<style>
+  @page{size:A4;margin:12mm}
+  *{box-sizing:border-box}
+  body{margin:0;font:300 11pt/1.4 'Roboto',Helvetica,Arial,sans-serif;color:#111;background:#fff}
+  h1{font-size:13pt;font-weight:400;letter-spacing:.06em;margin:0 0 2mm}
+  p.note{font-size:9pt;color:#555;margin:0 0 7mm;max-width:150mm}
+  .sheet{display:grid;grid-template-columns:repeat(3,1fr);gap:6mm}
+  .card{border:1px dashed #bbb;padding:5mm 4mm 4mm;text-align:center;break-inside:avoid}
+  .card img{width:42mm;height:42mm;display:block;margin:0 auto 3mm}
+  .card b{display:block;font-weight:500;font-size:10pt;line-height:1.25}
+  .card span{display:block;font-size:7pt;color:#777;margin-top:1.5mm;word-break:break-all}
+  @media print{ .no-print{display:none} }
+</style>
+</head>
+<body>
+<h1>Cue cards</h1>
+<p class="note">Print at 100%, cut along the dashed lines, tape one to the back of each
+book or print. Holding a card to the reader camera raises the same reference on screen.
+Keep the code flat, unglossy and lit; about 40&nbsp;mm reads reliably at arm's length.</p>
+<div class="sheet" id="sheet"></div>
+<script>
+const CARDS = [
+  ['ister','The Ister (2004)','en.wikipedia.org/wiki/The_Ister_(film)'],
+  ['clip','Stiegler, the clip','youtube.com/watch?v=ymtnUDAOEWc'],
+  ['tt1','Technics and Time, 1','en.wikipedia.org/wiki/Technics_and_Time,_1'],
+  ['2_1','Lamda Hellix data centre','protothema.gr'],
+  ['2_2','Temple of Hephaestus','en.wikipedia.org/wiki/Temple_of_Hephaestus'],
+  ['2_3','Ellinikon Park','en.wikipedia.org/wiki/Ellinikon_Metropolitan_Park'],
+  ['chauvet','Chauvet cave','theartnewspaper.com'],
+  ['oldphoto','Oldest photographs','insider.com'],
+  ['muybridge','Muybridge, 1878','wired.com'],
+  ['odyssey','2001, the effects','2001archive.org'],
+  ['bartlett','Bartlett 3D scan','ucl.ac.uk'],
+];
+document.getElementById('sheet').innerHTML = CARDS.map(([q, label, url]) =>
+  `<div class="card"><img src="qr/${q}.png" alt=""><b>${label}</b><span>${url}</span></div>`).join('');
+</script>
+</body>
+</html>

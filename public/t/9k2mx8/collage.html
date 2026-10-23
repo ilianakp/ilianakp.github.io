@@ -1,0 +1,397 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<meta name="robots" content="noindex, nofollow" />
+<title>&nbsp;</title>
+<style>
+  :root{ --ink:#f2efe9; --dim:rgba(242,239,233,.5); --faint:rgba(242,239,233,.26);
+         --accent:rgb(176,120,200); --warn:#e0a33c; }
+  *{box-sizing:border-box}
+  html,body{height:100%;margin:0;overflow:hidden;background:#09080a;color:var(--ink);
+            font:300 13px/1.5 'Roboto',Helvetica,Arial,sans-serif;cursor:pointer}
+  /* a lit centre and dark edges, so depth has something to recede into */
+  #stage{position:fixed;inset:0;perspective:1200px;perspective-origin:50% 46%;
+         background:radial-gradient(60% 55% at 50% 44%,#15131a 0%,#09080a 72%)}
+
+  .it{position:absolute;transform-style:preserve-3d}
+  .it img,.it video{display:block;width:100%;height:auto;
+      filter:drop-shadow(0 26px 60px rgba(0,0,0,.72))}
+  .it.frame{background:#000;box-shadow:0 26px 60px rgba(0,0,0,.72)}
+  .it.frame video,.it.frame iframe{position:absolute;inset:0;width:100%;height:100%;
+      filter:none;border:0}
+  /* oversized and centred so the player's own title and branding fall outside */
+  .it.frame iframe{left:50%;top:50%;width:142%;height:142%;inset:auto;
+      transform:translate(-50%,-50%);opacity:0}
+  .it.frame iframe.ready{opacity:1}
+
+  /* rehearsal only — never on during the talk */
+  #notes{position:fixed;left:0;right:0;bottom:0;display:none;gap:18px;align-items:flex-end;
+         padding:18px 26px 20px;z-index:30;pointer-events:none;
+         background:linear-gradient(to top,rgba(9,8,10,.96) 30%,transparent)}
+  body.notes #notes{display:flex}
+  #say{flex:1;font-size:17px;line-height:1.5;color:var(--ink);max-width:68em}
+  #say b{color:var(--warn);font-weight:400}
+  #meta{text-align:right;font-size:11px;letter-spacing:.08em;color:var(--faint);
+        white-space:nowrap;font-variant-numeric:tabular-nums}
+  #meta em{display:block;font-style:normal;color:var(--dim);font-size:14px;margin-bottom:4px}
+  #meta .over{color:var(--warn)}
+
+  #map{position:fixed;inset:0;display:none;grid-template-columns:repeat(3,1fr);gap:14px;
+       padding:42px;background:rgba(9,8,10,.97);z-index:40}
+  body.map #map{display:grid}
+  .card{position:relative;border:1px solid rgba(242,239,233,.13);border-radius:3px;overflow:hidden}
+  .card img{width:100%;height:100%;object-fit:cover;opacity:.5}
+  .card:hover{border-color:var(--accent)} .card:hover img{opacity:.95}
+  .card span{position:absolute;left:10px;bottom:8px;font-size:11px;letter-spacing:.1em;
+             text-shadow:0 1px 8px #000}
+  #hint{position:fixed;top:16px;right:20px;z-index:30;font-size:11px;letter-spacing:.07em;
+        color:var(--faint);opacity:0}
+  body.hint #hint{opacity:1}
+</style>
+</head>
+<body>
+<div id="stage"></div>
+<div id="notes"><div id="say"></div><div id="meta"></div></div>
+<div id="map"></div>
+<div id="hint">click · ← back · esc sections · s script · f full</div>
+
+<script type="module">
+const IMG = '/images/';
+const YT = (id) => 'https://www.youtube.com/embed/' + id +
+  '?autoplay=1&loop=1&mute=1&playlist=' + id + '&controls=0&rel=0&modestbranding=1&iv_load_policy=3&fs=0';
+
+const SECTIONS = [
+  { n:'Opening',       t:1.5 },
+  { n:'Data Poetics',  t:2   },
+  { n:'ARchive',       t:4   },
+  { n:'ID',            t:1   },
+  { n:'Odyssey',       t:1.5 },
+  { n:'were you here', t:2.5 },
+  { n:'Weaving Webs',  t:3.5 },
+  { n:'Coda',          t:1.5 },
+  { n:'Closing',       t:2.5, card:IMG+'long-live-the-web/poster-01.jpg' },
+];
+
+// One beat = one click. `add` brings images to the front; naming something
+// already on stage pulls it forward again instead of duplicating it.
+// Entering a new section clears the stage.
+const BEATS = [
+// I — THE APPARATUS
+{ s:0, add:[IMG+'here-but-when/thumb.gif'], say:
+  `This is <b>[room]</b>, <b>[month]</b> 2021. I scanned it <b>[how often]</b>, for <b>[how long]</b>.` },
+{ s:0, add:[IMG+'archive/visualisation.jpg'], say:
+  `<b>[the noticing — the one thing the scan showed you that the room had not]</b>
+   I made this to find out whether a phone could hold a space. What I made instead was a record
+   of a year I could not leave the house.` },
+{ s:0, add:[IMG+'archive/data-structure.jpg'], say:
+  `So: whose memory is this? Mine, because I lived there. The phone's, because it did the seeing.
+   Or it belongs to the people whose annotated bedrooms taught the model what a bed is.
+   I have been circling that question for eight years, and I want to follow it through four turns —
+   how a medium transcribes space, whose memory that transcription becomes, who holds it once it
+   is made, and who has the capacity to make it otherwise.` },
+
+{ s:1, add:[IMG+'data-poetics/featured-left.jpg'], say:
+  `2018. My thesis at Aristotle University. I was reading the Greek city as a palimpsest —
+   centuries underneath, and on top of them the apartment blocks of the fifties, sixties
+   and seventies.` },
+{ s:1, add:[IMG+'data-poetics/a2-8.jpg', IMG+'data-poetics/map.jpg'], say:
+  `Almost all of it built by small private enterprise, because the state built nothing.
+   A city assembled out of thousands of small decisions, none of which was a plan.` },
+{ s:1, add:[IMG+'data-poetics/pointcloud.jpg', IMG+'data-poetics/resolution-gradient.jpg'], say:
+  `I scanned its fragments. The drawings are not made of lines, they are made of points —
+   and every point is six numbers: three for where it is, three for the colour it had.
+   A piece of the city, held as a plain text file.` },
+{ s:1, add:[IMG+'data-poetics/connections.jpg', IMG+'data-poetics/trans.png'], say:
+  `Then I took Instagram data tagged to those same places and attached it to the fragments.
+   It attached cleanly — and that is the part I keep coming back to. A feed and a point cloud
+   have the same shape. Both are selective. Both are signals, not scenes.
+   The apparatus does not capture space. It transcribes it — and every transcription keeps
+   some things and loses others.` },
+
+{ s:2, add:[IMG+'archive/img-01.jpg'], say:
+  `2021. London, the Bartlett. One living space — mine — recorded with the LiDAR in a phone,
+   through the pandemic and after it.` },
+{ s:2, add:[IMG+'archive/input-sequence.png'], say:
+  `The same room, again and again. Not a scan. A sequence.` },
+{ s:2, add:[IMG+'archive/components.png'], say:
+  `The system has two halves. The back end turns data into information: deep learning segments
+   the point cloud, so the archive knows wall, bed, desk, rather than a cloud of six-number points.` },
+{ s:2, add:[IMG+'archive/app.jpg'], say:
+  `The front end turns information into knowledge. An AR app you walk through, where you navigate
+   the room either by time or by object.` },
+{ s:2, add:[{ e:YT('YMwLQ9-NuIY'), p:IMG+'archive/visualisation.jpg', w:52 }], say:
+  `<b>[DEMO — the slider. Scrub it. Let it run.]</b>` },
+{ s:2, add:[IMG+'archive/img-01.jpg'], say:
+  `Here is the first thing I did not expect. Every point carries the colour it had at the moment
+   of capture. So the scan does not record the room — it records the room at four in the afternoon,
+   in November. The archive remembers the weather.` },
+{ s:2, add:[IMG+'archive/user-testing.png'], say:
+  `And the second. The machine knows what a bed is because thousands of people labelled their own
+   bedrooms to train it. When my phone reads my home, it reads it through other people's homes.
+   The prosthesis is already collective, before anyone has shared anything.` },
+{ s:2, add:[IMG+'archive-hbi/thumb.png'], say:
+  `That is the chapter Ava Fatah gen Schieck, Sherif Tarabishy and I published this year —
+   the archive not as a record but as a living system. But look at what it still is.
+   One device. One room. Mine.` },
+
+// II — THE STAGING
+{ s:3, add:[IMG+'id/dsf-8266.jpeg'], say:
+  `A short detour, because the same tools make fiction as easily as they make documents.
+   2022: a set built twice, once physically and once digitally, for Serena Coelho's ID —
+   a performance about their own transition.` },
+{ s:3, add:[IMG+'id/img-2339.jpeg', IMG+'id/dsf-8375.jpeg'], say:
+  `The performers moved between the two versions through their phones, and the AR was mirrored
+   live onto the screens in the room. Identity held in suspension between two representations,
+   with no original underneath.` },
+
+{ s:4, add:[IMG+'odyssey/still-01.png'], say:
+  `2023. Odyssey, with Theodora — the visual identity and the music videos for the album.` },
+{ s:4, add:[IMG+'odyssey/noise-pcl-02.png'], say:
+  `In Jours Heureux, memory is a volumetric scan that has been allowed to break.` },
+{ s:4, add:[{ e:YT('Kebwbwmbo4k'), p:IMG+'odyssey/still-03.png', w:46 },
+            IMG+'odyssey/noise-pcl-02.png'], say:
+  `Next to it, the video: continuous, complete, unbroken. The scan has holes.
+   The holes are the point — two regimes of memory, and only one of them admits to forgetting.` },
+
+// III — THE COMMONS
+{ s:5, add:[IMG+'were-you-here/img-02.png'], say:
+  `2025. Σταυρός, in Crete. A residency — and the first time I pointed any of this at something
+   that was not mine.` },
+{ s:5, add:[IMG+'were-you-here/img-04.png'], say:
+  `<b>[one sentence — why Stavros, and what you walked into]</b>` },
+{ s:5, add:[IMG+'were-you-here/img-01.png', IMG+'were-you-here/img-03.png'], say:
+  `Houses falling down while their ownership stays unresolved. Buildings caught between the people
+   who live there, the people passing through, the people who bought in, and the church.` },
+{ s:5, add:[IMG+'were-you-here/img-05.png'], say:
+  `I scanned them. And alongside the scans I clustered texts — what is written about the place
+   online, and what is said inside it. The building, and the talk about the building,
+   in one archive.` },
+{ s:5, add:[{ e:YT('ehQHP4elIQ8'), p:IMG+'were-you-here/img-06.png', w:50 }], say:
+  `With ARchive I spent three years trying to reduce error. Here I stopped. The scans are full
+   of holes, the clusters are partial and sometimes wrong, and I left them that way —
+   because a village's memory of itself is also partial and sometimes wrong.
+   It refuses to close, and that refusal is what makes it a commons instead of a record.
+   But I still made it. It is about a community. It is not by one.` },
+
+{ s:6, add:[IMG+'long-live-the-web/poster-03.jpg'], say:
+  `2026, Athens, with SOFTER and the team at Klif. It began with an evening we called
+   Another Internet Manifesto.` },
+{ s:6, add:[IMG+'long-live-the-web/poster-02.jpg', IMG+'long-live-the-web/poster-04.jpg'], say:
+  `Something is wrong with the internet and we all feel it. The dysphoria of moving through
+   something that is sold back to you — behind paywalls, stripped for data, optimised into
+   submission. The platforms became extraction machines. The interfaces became funnels.
+   The connections became commodities.` },
+{ s:6, add:['wall/m-1.jpg', 'wall/m-2.jpg'], say:
+  `So we sat with it. We mapped the territory we actually live in — the software, the hardware,
+   the invisible infrastructures that decide how we speak, how we see, and how we are seen.` },
+{ s:6, add:['wall/m-3.jpg', 'wall/m-4.jpg', 'wall/m-5.jpg'], say:
+  `And then we wrote down the principles we refuse to live without online.
+   <b>[read two or three off the wall, in their own handwriting]</b>` },
+{ s:6, add:[{ v:IMG+'long-live-the-web/workshop.mp4', w:50 }], say:
+  `What was meant to be one weekend became workshops that ran from April to July.
+   We learned how to self-learn HTML.` },
+{ s:6, add:['wall/m-6.jpg', 'wall/m-7.jpg'], say:
+  `We built pages side by side, using the manifesto as the raw material. We broke things and
+   fixed them, and we found out that making the internet is both simpler and more radical
+   than we had been told.` },
+{ s:6, add:[IMG+'long-live-the-web/thumb.jpg'], say:
+  `Thirty-odd people. Every page made by the person whose page it is.
+   This is the thing I had not managed before: an archive produced by its community,
+   instead of about it.` },
+
+{ s:7, add:[IMG+'machine-nostalgia/img-01.jpg'], say:
+  `One caution, because I do not want to end on something easy.
+   The cloud is only timeless for as long as the owner's business model holds.` },
+{ s:7, add:[IMG+'trans-intelligence/gan-01.png', IMG+'trans-intelligence/gan-02.png'], say:
+  `A memory kept on a platform is subject to that platform's risk — and increasingly the corpus
+   itself becomes training data. The archive you trusted becomes the thing that trains
+   its replacement.` },
+{ s:7, add:[{ e:YT('kDrnmGJ0SVo'), p:IMG+'machine-nostalgia/thumb.jpg', w:50 }], say:
+  `So the question stops being how do we record, and becomes:
+   who has the capacity to make it otherwise? Not who owns the archive. Who is able to build one.` },
+
+{ s:8, add:['wall/m-8.jpg'], say:
+  `ARchive answered with a single private device. The chapter proposed decentralised ownership.
+   The workshops in Athens answer with people.` },
+{ s:8, add:[{ v:IMG+'long-live-the-web/about.mp4', w:50 }], say:
+  `<b>[QR code — hold it up, and leave it up]</b>
+   <b>[the question — decide the wording after the first test submissions.
+   working version: what should the web keep?]</b>` },
+{ s:8, add:['wall/m-9.jpg', 'wall/m-10.jpg'], say:
+  `<b>[let them type. Read three or four aloud, unedited, including the awkward ones.]</b>` },
+{ s:8, add:[{ i:IMG+'long-live-the-web/poster-01.jpg', w:42, mh:.86 }], say:
+  `Long live the web.` },
+];
+
+const STEP = 420;           // z distance between one beat and the next
+const PERS = 1200;          // must match the stage's perspective
+const MAX  = 5;             // how many images stay on stage behind the front one
+const scaleAt = (d) => PERS / (PERS + STEP * d);
+
+// Where a newly fronted image lands, in screen percent. Patterns rotate so two
+// beats running never put their images in the same place.
+const SLOTS = {
+  1: [[[48,47]], [[54,50]], [[44,52]], [[55,44]]],
+  2: [[[33,45],[65,53]], [[36,55],[66,44]], [[32,51],[63,46]]],
+  3: [[[27,44],[50,57],[73,45]], [[30,56],[53,42],[72,55]]],
+};
+const WIDTH = { 1:48, 2:32, 3:24 };
+
+const norm = (x) => typeof x === 'string' ? { i:x } : x;
+const keyOf = (x) => { const o = norm(x); return o.i || o.v || o.e; };
+
+// The stage at beat k, rebuilt from the start — so going back is exact.
+function stateAt(k) {
+  let items = [], section = -1;
+  for (let b = 0; b <= k; b++) {
+    const beat = BEATS[b];
+    if (beat.s !== section) { items = []; section = beat.s; }
+    const fronts = beat.add.map(norm);
+    items = items.filter((it) => !fronts.some((f) => keyOf(f) === keyOf(it.spec)));
+    items.forEach((it) => { it.d += 1; });
+    const pat = SLOTS[fronts.length][b % SLOTS[fronts.length].length];
+    const front = fronts.map((spec, j) => {
+      const [x, y] = pat[j];
+      let ax = x - 50, ay = (y - 50) * 0.8;
+      if (Math.hypot(ax, ay) < 7) {                 // started centred: pick a lane
+        const a = ((b * 53 + j * 97) % 360) * Math.PI / 180;
+        ax = Math.cos(a); ay = Math.sin(a);
+      }
+      const m = Math.hypot(ax, ay) || 1;
+      return { spec, d: 0, x, y, ux: ax / m, uy: ay / m,
+        w: spec.w || WIDTH[fronts.length] };
+    });
+    items = front.concat(items).slice(0, MAX + 1);
+  }
+  return items;
+}
+
+const stage = document.getElementById('stage');
+const live = new Map();     // key → element
+let k = -1, t0 = Date.now();
+
+function build(spec) {
+  const el = document.createElement('div');
+  el.className = 'it';
+  if (spec.i) el.innerHTML = `<img src="${spec.i}" alt="">`;
+  else if (spec.v) { el.className += ' frame';
+    el.innerHTML = `<video src="${spec.v}" loop muted playsinline preload="auto"></video>`; }
+  else { el.className += ' frame';
+    el.style.backgroundImage = `url('${spec.p}')`;
+    el.style.backgroundSize = 'cover'; el.style.backgroundPosition = 'center';
+    el.innerHTML = `<iframe data-src="${spec.e}" allow="autoplay" title=""></iframe>`; }
+  return el;
+}
+
+// An image keeps its own proportions, and never grows taller than the screen.
+function place(el, it) {
+  const s = scaleAt(it.d);
+  const wv = it.fitW || it.w;
+  const sx = Math.max(9, Math.min(91, it.x + it.ux * 10 * it.d));
+  const sy = Math.max(13, Math.min(87, it.y + it.uy * 8 * it.d));
+  el.style.width = wv + 'vw';
+  if (el.classList.contains('frame')) el.style.height = (wv * 9 / 16) * (innerWidth / innerHeight) + 'vh';
+  el.style.left = `calc(50% + ${((sx - 50) / s).toFixed(2)}vw)`;
+  el.style.top  = `calc(50% + ${((sy - 50) / s).toFixed(2)}vh)`;
+  el.style.transform = `translate(-50%,-50%) translateZ(${(-STEP * it.d).toFixed(0)}px)`;
+  el.style.filter = it.d ? `blur(${Math.min(it.d * 0.8, 4.2)}px)` : 'none';
+  el.style.opacity = [1, .62, .42, .3, .22, .16][it.d] ?? 0;
+  el.style.zIndex = String(MAX + 2 - it.d);
+}
+
+function fit(el, it) {
+  const img = el.querySelector('img'); if (!img || !img.naturalWidth) return;
+  const maxH = innerHeight * (it.spec.mh || 0.66);
+  const wpx = it.w / 100 * innerWidth;
+  const hpx = wpx * img.naturalHeight / img.naturalWidth;
+  it.fitW = hpx > maxH ? (maxH * img.naturalWidth / img.naturalHeight) / innerWidth * 100 : it.w;
+}
+
+let current = [];
+function show(n) {
+  k = Math.max(0, Math.min(BEATS.length - 1, n));
+  current = stateAt(k);
+  const keys = new Set(current.map((it) => keyOf(it.spec)));
+
+  live.forEach((el, key) => {                       // leaving the stage
+    if (keys.has(key)) return;
+    el.remove();
+    live.delete(key);
+  });
+
+  current.forEach((it) => {
+    const key = keyOf(it.spec);
+    let el = live.get(key);
+    if (!el) {                                      // arriving
+      el = build(it.spec);
+      stage.appendChild(el); live.set(key, el);
+      const img = el.querySelector('img');
+      if (img) { fit(el, it); if (!img.complete) img.addEventListener('load', () => { fit(el, it); place(el, it); }, { once:true }); }
+    } else if (el.querySelector('img')) fit(el, it);
+    place(el, it);
+
+    const v = el.querySelector('video');
+    if (v) { if (it.d <= 1) v.play?.().catch(() => {}); else v.pause?.(); }
+    const f = el.querySelector('iframe');
+    if (f) {
+      if (it.d === 0 && !f.src) {
+        f.addEventListener('load', () => setTimeout(() => f.classList.add('ready'), 1200), { once:true }); // poster covers the player's title card
+        f.src = f.dataset.src;
+      } else if (it.d > 1 && f.src) { f.classList.remove('ready'); f.removeAttribute('src'); }
+    }
+  });
+  notes();
+}
+
+function notes() {
+  const beat = BEATS[k], sec = SECTIONS[beat.s];
+  document.getElementById('say').innerHTML = beat.say;
+  const upto = SECTIONS.slice(0, beat.s + 1).reduce((a, s) => a + s.t, 0);
+  const el = Math.floor((Date.now() - t0) / 1000);
+  const clock = `${Math.floor(el / 60)}:${String(el % 60).padStart(2, '0')}`;
+  document.getElementById('meta').innerHTML =
+    `<em>${sec.n}</em>${k + 1} / ${BEATS.length} &nbsp;·&nbsp; ` +
+    `<span class="${el / 60 > upto ? 'over' : ''}">${clock}</span> / ${upto} of 20 min`;
+}
+setInterval(() => { if (document.body.classList.contains('notes')) notes(); }, 1000);
+
+// sections overview
+const map = document.getElementById('map');
+map.innerHTML = SECTIONS.map((s, i) => {
+  const first = BEATS.find((b) => b.s === i);
+  const spec = norm(first.add[0]);
+  return `<div class="card" data-b="${BEATS.indexOf(first)}">
+    <img src="${s.card || spec.i || spec.p}" alt="">
+    <span>${i + 1} &nbsp; ${s.n} &nbsp;·&nbsp; ${s.t} min</span></div>`;
+}).join('');
+map.addEventListener('click', (e) => {
+  const c = e.target.closest('.card'); if (!c) return;
+  e.stopPropagation(); document.body.classList.remove('map'); show(+c.dataset.b);
+});
+
+addEventListener('click', () => { if (!document.body.classList.contains('map')) show(k + 1); });
+addEventListener('keydown', (e) => {
+  const key = e.key;
+  if (key === 'ArrowRight' || key === ' ' || key === 'PageDown') { e.preventDefault(); show(k + 1); }
+  else if (key === 'ArrowLeft' || key === 'Backspace' || key === 'PageUp') { e.preventDefault(); show(k - 1); }
+  else if (key === 'Escape') document.body.classList.toggle('map');
+  else if (key === 's') document.body.classList.toggle('notes');
+  else if (key === 'r') t0 = Date.now();
+  else if (key === 'f') document.documentElement.requestFullscreen?.();
+});
+addEventListener('resize', () => show(k));
+addEventListener('mousemove', () => {
+  document.body.classList.add('hint');
+  clearTimeout(window._h); window._h = setTimeout(() => document.body.classList.remove('hint'), 2200);
+});
+
+// everything in memory before the talk starts, so no beat waits on the network
+BEATS.forEach((b) => b.add.map(norm).forEach((s) => {
+  const src = s.i || s.p; if (src) new Image().src = src;
+}));
+show(0);
+</script>
+</body>
+</html>
