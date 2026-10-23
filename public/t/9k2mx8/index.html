@@ -29,12 +29,19 @@
   /* n — no live feed: pages that had one give the whole width to their media */
   body.nofeed .page:has(> .feed){grid-template-columns:1fr !important}
   body.nofeed .page > .feed{display:none}
+  /* bg: after the title page the feed is a backdrop. It keeps the place and size the left
+     column gave it, and the media lie over it; wide pages lay out as they do without it */
+  .page.wide{grid-template-columns:1fr !important}
+  .page.bgf > .feed{position:absolute;left:3vw;top:3.4vh;bottom:3.4vh;z-index:0;
+                    width:calc((100vw - 6vw - 2.2vw) * .44)}
+  .page.bgf > :not(.feed){position:relative;z-index:1}
+  .page.bgf .feed :is(.ph,.overlay,.refs){display:none}   /* setup steps stay on the title page */
   .lead{display:none;flex:0 0 auto;font-size:clamp(20px,2vw,32px);line-height:1.3}
   .lead em{font-style:normal;color:var(--accent)}
-  body.nofeed .lead{display:block}
+  :is(body.nofeed,.page.wide) .lead{display:block}
   .right .refs{position:static;justify-content:flex-start}
   /* the cards show in the feed box when there is one, otherwise in the right column */
-  body:not(.nofeed) .page:has(> .feed) .right .refs{display:none !important}
+  body:not(.nofeed) .page:not(.wide):has(> .feed) .right .refs{display:none !important}
   .page.refs-on .right .refs{display:flex}
   .page.refs-on .cell img{max-height:min(var(--mh,36vh),29vh)}
   body.framing .feed{outline:1px solid var(--accent);outline-offset:-1px}
@@ -86,10 +93,10 @@
   .overlay .by,.lead .by{display:block;margin-top:12px;font-size:12px;letter-spacing:.06em;color:var(--dim)}
   .lead.quote{font-size:clamp(17px,1.55vw,25px);line-height:1.4;max-width:24em;text-align:center;justify-self:center}
   /* without the feed, the quotation keeps its place on the left, in the middle of the page */
-  body.nofeed .right:has(> .lead.quote){display:grid;grid-template-columns:minmax(0,1fr) auto;
+  :is(body.nofeed,.page.wide) .right:has(> .lead.quote){display:grid;grid-template-columns:minmax(0,1fr) auto;
        align-items:center;column-gap:4vw}
-  body.nofeed .right:has(> .lead.quote) > .grid{grid-column:2;grid-row:1;align-self:center}
-  body.nofeed .right:has(> .lead.quote) > .lead{grid-column:1;grid-row:1}
+  :is(body.nofeed,.page.wide) .right:has(> .lead.quote) > .grid{grid-column:2;grid-row:1;align-self:center}
+  :is(body.nofeed,.page.wide) .right:has(> .lead.quote) > .lead{grid-column:1;grid-row:1}
 
   /* right — the media grid, two by two, with the sources underneath */
   .right{display:flex;flex-direction:column;gap:14px;min-height:0}
@@ -100,7 +107,7 @@
         align-content:start;gap:6px;min-height:0}
   .cell img{display:block;width:auto;max-width:100%;height:auto;max-height:var(--mh,36vh);min-height:0}
   .cell .cap{width:0;min-width:100%}
-  body.nofeed .cell img{max-height:var(--mh,39vh)}
+  :is(body.nofeed,.page.wide) .cell img{max-height:var(--mh,39vh)}
   /* fill: the image takes its cell's full width (the cell sets the size, not a height cap) */
   .cell.fill{grid-template-columns:1fr;justify-content:stretch}
   .cell.fill img{width:100%;max-width:none;max-height:none !important}
@@ -132,15 +139,15 @@
   .grid.rows .cell.ytcell{display:flex;justify-content:center;align-items:center}
   .grid.rows .cell.ytcell .yt{height:100%;width:auto;max-width:100%;aspect-ratio:16/9}
   .grid.rows .cell.center img{object-position:center}
-  body.nofeed .page.sbs .grid.rows{grid-template-columns:var(--sbs) !important;
+  :is(body.nofeed .page.sbs,.page.wide.sbs) .grid.rows{grid-template-columns:var(--sbs) !important;
        grid-template-rows:auto !important;max-width:none;align-content:center}
-  body.nofeed .page.sbs .grid.rows .cell{grid-template-rows:auto}
-  body.nofeed .page.sbs .grid.rows .cell img{height:auto;aspect-ratio:auto}
-  body.nofeed .page.sbs .grid.rows .cell.ytcell .yt{height:auto;width:100%}
+  :is(body.nofeed .page.sbs,.page.wide.sbs) .grid.rows .cell{grid-template-rows:auto}
+  :is(body.nofeed .page.sbs,.page.wide.sbs) .grid.rows .cell img{height:auto;aspect-ratio:auto}
+  :is(body.nofeed .page.sbs,.page.wide.sbs) .grid.rows .cell.ytcell .yt{height:auto;width:100%}
   /* invert: white diagram backgrounds turn black, black lines and text turn white */
   .cell.invert img{filter:invert(1) hue-rotate(180deg)}
-  body.nofeed .page.refs-on .cell img{max-height:min(var(--mh,39vh),29vh)}   /* room for the QR cards */
-  body:not(.nofeed) .page:has(> .feed).refs-on .cell img{max-height:var(--mh,36vh)}
+  :is(body.nofeed .page.refs-on,.page.wide.refs-on) .cell img{max-height:min(var(--mh,39vh),29vh)}   /* room for the QR cards */
+  body:not(.nofeed) .page:not(.wide):has(> .feed).refs-on .cell img{max-height:var(--mh,36vh)}
   /* text cards: lists that belong beside the pictures */
   .cell.note{display:block;align-self:stretch;background:#121116;border:1px solid var(--line);
              padding:16px 18px;font-size:13px;line-height:1.6;color:var(--dim)}
@@ -398,6 +405,7 @@ const GROUPS = [
     id: '8',
     title: 'Stavros · EAXO residency',
     split: '28fr 72fr',
+    bgfeed: true,
     videos: [{ m: '8c_video' }],
     cols: 3,
     grid: [
@@ -545,15 +553,18 @@ deck.innerHTML = GROUPS.map((g, i) => {
       : `<video src="m/${v.m}.webm" autoplay loop muted playsinline` +
         (v.trim ? ` class="trim" style="--ar:${v.trim}"` : '') + `></video>`) +
     (v.cap ? `<span class="cap">${v.cap}</span>` : '') + `</div>`).join('');
-  const left = g.solo ? '' : g.videos
-    ? `<div class="clips${g.tall ? ' tall' : ''}">${clips}</div>`
-    : `<div class="feed empty">
+  const feedBox = `<div class="feed empty">
       <div class="ph"><b>live 3D feed</b><span>not connected</span>${FEED_HOWTO}</div>
       ${g.feed?.overlay ? `<div class="overlay${g.feed.quote ? ' quote' : ''}">${g.feed.overlay}</div>` : ''}
       <div class="refs">${refs}</div>
     </div>`;
+  const wide = !g.solo && !g.videos && !g.cover;            // the media take the page, the feed goes behind
+  const bgf = wide || !!g.bgfeed;
+  const left = g.solo ? '' : g.videos
+    ? `<div class="clips${g.tall ? ' tall' : ''}">${clips}</div>${g.bgfeed ? feedBox : ''}`
+    : feedBox;
   const ring = g.ring ? ringHTML() : '';
-  return `<section class="page${g.solo ? ' solo' : ''}${g.portrait ? ' portrait' : ''}${g.sbs ? ' sbs' : ''}" data-i="${i}"` +
+  return `<section class="page${g.solo ? ' solo' : ''}${wide ? ' wide' : ''}${bgf ? ' bgf' : ''}${g.portrait ? ' portrait' : ''}${g.sbs ? ' sbs' : ''}" data-i="${i}"` +
     `${g.split || g.sbs ? ` style="${g.split ? `--split:${g.split};` : ''}${g.sbs ? `--sbs:${g.sbs}` : ''}"` : ''}>
     ${left}
     ${ring}
@@ -611,7 +622,6 @@ applyFrame();
 function show(n) {
   k = Math.max(0, Math.min(GROUPS.length - 1, n));
   deck.querySelectorAll('.page').forEach((el, i) => el.classList.toggle('on', i === k));
-  document.getElementById('tag').textContent = `${GROUPS[k].id} · ${GROUPS[k].title}`;
   attach();                                   // the feed follows you from page to page
   pageLook = GROUPS[k].feed?.look || null;
   cloud?.setLook(pageLook);
@@ -715,10 +725,9 @@ async function use(deviceId) {
   attach();
   const track = stream.getVideoTracks()[0];
   const tag = document.getElementById('tag');
-  const was = tag.textContent;
   tag.textContent = track.label || 'camera attached';
   document.body.classList.add('hint');
-  setTimeout(() => { tag.textContent = was; }, 2500);
+  setTimeout(() => { tag.textContent = ''; }, 2500);
 }
 
 function status(text) {
