@@ -130,7 +130,7 @@ export function createCards(scene, camera) {
 
     // Load the real image — resize the card to match the image's aspect ratio
     loader.load(
-      FRAMED_THUMBS ? `/images/_frames/${project.slug}.png` : project.thumbnail,
+      FRAMED_THUMBS ? `/images/_frames/${project.slug}.webp` : project.thumbnail,
       (texture) => {
         // Keeps the thin outline from breaking up on cards sitting far back.
         texture.anisotropy = 8;
@@ -159,6 +159,7 @@ export function createCards(scene, camera) {
     cards.push(mesh);
   });
 
-  return { cards, spreadX, spreadY };
+  const navOffset = visibleHalfH * (isMobile ? 0.50 : 0.22);
+  return { cards, spreadX, spreadY, cardMax, navOffset, visibleHalfW, visibleHalfH };
 }
 

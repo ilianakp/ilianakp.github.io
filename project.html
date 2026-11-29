@@ -109,7 +109,8 @@
         if (project.videoBg) {
           const hero = document.createElement('div');
           hero.className = 'video-hero';
-          hero.innerHTML = `<iframe src="${project.videoBg}" frameborder="0"
+          // playsinline: without it iOS Safari won't autoplay the embed in place.
+          hero.innerHTML = `<iframe src="${project.videoBg}&playsinline=1" frameborder="0"
             allow="autoplay; fullscreen; picture-in-picture" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>`;
           document.body.insertBefore(hero, container);
           document.body.classList.add('has-video-bg');

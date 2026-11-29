@@ -13,6 +13,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
 import { createCards } from './cards.js';
 import { initTargets, applyFilter, animateFilters } from './filters.js';
+import { initArrange, setArrangement, animateArrange, panBounds, MEDIA_ORDER } from './arrange.js';
 import './style.css';
 
 // ─── Scene setup ─────────────────────────────────────────────────────────────
@@ -92,7 +93,8 @@ scene.add(sphereLines);
 
 // ─── Project cards ────────────────────────────────────────────────────────────
 
-const { cards, spreadX, spreadY } = createCards(scene, camera);
+const { cards, spreadX, spreadY, cardMax, navOffset, visibleHalfW, visibleHalfH } = createCards(scene, camera);
+initArrange(cards, { spreadX, spreadY, cardMax, navOffset, visibleHalfW, visibleHalfH });
 initTargets(cards);
 
 // ─── Intro zoom-in animation ──────────────────────────────────────────────────
@@ -173,6 +175,19 @@ cards.forEach((card) => {
 // A Raycaster shoots an invisible ray from the camera through the mouse cursor
 // and finds which 3D objects it intersects — like Physics.Raycast in Unity.
 
+let activeCategory = 'all';
+
+// Cards the tag filter has dimmed are still solid geometry, so the raycaster
+// would happily hit a ghost card at 8% opacity and navigate to it. Everything
+// that picks a card goes through this list instead.
+function pickableCards() {
+  if (activeCategory === 'all') return cards;
+  return cards.filter((c) => {
+    const cat = c.userData.project.category;
+    return Array.isArray(cat) ? cat.includes(activeCategory) : cat === activeCategory;
+  });
+}
+
 const raycaster = new THREE.Raycaster();
 const pointer = new THREE.Vector2(); // mouse position in -1..1 normalized coords
 
@@ -230,7 +245,7 @@ renderer.domElement.addEventListener('pointerup', (e) => {
 
   updatePointer(e.clientX, e.clientY);
   raycaster.setFromCamera(pointer, camera);
-  const hits = raycaster.intersectObjects(cards);
+  const hits = raycaster.intersectObjects(pickableCards());
   if (hits.length > 0) {
     const { project } = hits[0].object.userData;
     window.location.href = `/project.html?id=${project.slug}`;
@@ -241,7 +256,7 @@ renderer.domElement.addEventListener('pointerup', (e) => {
 
 function checkHover() {
   raycaster.setFromCamera(pointer, camera);
-  const hits = raycaster.intersectObjects(cards);
+  const hits = raycaster.intersectObjects(pickableCards());
 
   if (hits.length > 0) {
     const card = hits[0].object;
@@ -283,6 +298,15 @@ function applySeqFilter(category) {
     const cat = p && p.category;
     const match = category === 'all' || (cat && (Array.isArray(cat) ? cat.includes(category) : cat === category));
     item.classList.toggle('seq-nav-item--dimmed', !match);
+    // A filtered-out project has its section hidden, so following its link
+    // would scroll to nothing. Take it out of the tab order too.
+    if (match) {
+      item.removeAttribute('aria-disabled');
+      item.removeAttribute('tabindex');
+    } else {
+      item.setAttribute('aria-disabled', 'true');
+      item.setAttribute('tabindex', '-1');
+    }
   });
   // Scroll sections: hide non-matching
   seqView.querySelectorAll('.seq-project').forEach((section) => {
@@ -296,12 +320,18 @@ function applySeqFilter(category) {
 
 document.querySelectorAll('.filter-btn').forEach((btn) => {
   btn.addEventListener('click', () => {
-    const category = btn.dataset.category;
+    // Clicking the tag that is already on clears it, so the same button both
+    // applies and removes a filter — no trip back to 'all'.
+    const clicked = btn.dataset.category;
+    const category = (clicked === activeCategory && clicked !== 'all') ? 'all' : clicked;
+
     document.querySelectorAll('.filter-btn').forEach((b) => b.classList.remove('active'));
     // 'all' clears all active states — no button highlighted, all cards visible
     if (category !== 'all') btn.classList.add('active');
+    activeCategory = category;
     applyFilter(cards, category);
     applySeqFilter(category);
+    applyArrangement();
     seqView.scrollTo({ top: 0, behavior: 'smooth' });
   });
 });
@@ -453,7 +483,7 @@ const navItems = orderedProjects.map((p) =>
 // not as a separate column — that way every segment is exactly as tall as its
 // own title and the two can never drift out of alignment.
 seqView.innerHTML = `
-  <nav class="seq-sidebar">${navItems}</nav>
+  <nav class="seq-sidebar"><div class="seq-groups" aria-hidden="true"></div>${navItems}</nav>
   <div class="seq-inner">${orderedProjects.map(renderSeqProject).join('')}</div>`;
 
 // Lazy-mount video iframes: insert the iframe only when its section is near the
@@ -474,7 +504,8 @@ const iframeObserver = new IntersectionObserver((entries) => {
     if (entry.isIntersecting) {
       if (!el.firstChild) {
         const iframe = document.createElement('iframe');
-        iframe.src = el.dataset.iframeSrc;
+        // playsinline: without it iOS Safari won't autoplay the embed in place.
+        iframe.src = el.dataset.iframeSrc + '&playsinline=1';
         iframe.setAttribute('frameborder', '0');
         iframe.setAttribute('allow', 'autoplay; encrypted-media; picture-in-picture');
         iframe.setAttribute('allowfullscreen', '');
@@ -584,6 +615,7 @@ indexLink.addEventListener('click', (e) => {
   if (window.innerWidth <= 600 && seqView.classList.contains('active')) {
     e.preventDefault();
     seqSidebar.classList.toggle('open');
+    requestAnimationFrame(renderSeqGroups);
   }
 });
 
@@ -605,18 +637,171 @@ document.querySelectorAll('.view-toggle').forEach((btn) => {
       cards.forEach((c) => { c.visible = false; });
       persistentLabels.forEach(({ el }) => { el.style.display = 'none'; });
       seqView.classList.add('active');
+      document.body.classList.add('view-sequential');
+      // The sidebar has no layout until the view is shown, so the rail could
+      // not be measured while it was hidden. Draw it now that it has a box.
+      requestAnimationFrame(renderSeqGroups);
     } else {
       document.getElementById('card-label').style.display = '';
       cards.forEach((c) => { c.visible = true; });
       persistentLabels.forEach(({ el }) => { el.style.display = ''; });
       seqView.classList.remove('active');
+      document.body.classList.remove('view-sequential');
     }
   });
 });
 
+
+// ─── Sorting (spatial clusters + sequential order) ────────────────────────────
+//
+// The tag filter and the sort work together: the filter decides which cards are
+// visible, the sort arranges whatever is left. Arrangements are re-applied
+// whenever either control changes.
+
+let activeSort = 'free';
+
+// Cluster headings, drawn as DOM over the canvas and reprojected each frame.
+const clusterLayer = document.createElement('div');
+clusterLayer.className = 'cluster-labels';
+document.body.appendChild(clusterLayer);
+let clusterLabels = [];
+
+function updateClusterLabels() {
+  if (!clusterLabels.length) return;
+  clusterLabels.forEach(({ el, pos }) => {
+    const p = pos.clone().project(camera);
+    el.style.left = ((p.x * 0.5 + 0.5) * window.innerWidth) + 'px';
+    el.style.top = ((-p.y * 0.5 + 0.5) * window.innerHeight) + 'px';
+    el.style.opacity = p.z < 1 ? 1 : 0;
+  });
+}
+
+function applyArrangement() {
+  const groups = setArrangement(cards, activeSort, activeCategory);
+  clusterLayer.innerHTML = '';
+  clusterLabels = groups.map((g) => {
+    const el = document.createElement('div');
+    el.className = 'cluster-label';
+    el.textContent = g.label;
+    clusterLayer.appendChild(el);
+    return { el, pos: new THREE.Vector3(g.x, g.y, g.z) };
+  });
+  // A stacked (portrait) arrangement starts at its top, wherever the visitor
+  // had panned to before.
+  if (panBounds()) {
+    camera.position.x = controls.target.x = 0;
+    camera.position.y = controls.target.y = 0;
+  }
+  applySeqSort();
+}
+
+// Sequential view: reorder by CSS order so nothing is torn out of the DOM —
+// observers, mounted video iframes and scroll positions all survive.
+function applySeqSort() {
+  const order = (p) => {
+    if (activeSort === 'chronological') return (p.year ?? 0);
+    if (activeSort === 'medium') return p.medium || '';
+    return null;
+  };
+  const list = [...orderedProjects];
+  if (activeSort === 'chronological') {
+    list.sort((a, b) => (b.year ?? 0) - (a.year ?? 0)); // newest first
+  } else if (activeSort === 'medium') {
+    list.sort((a, b) => MEDIA_ORDER.indexOf(a.medium) - MEDIA_ORDER.indexOf(b.medium));
+  } else if (activeSort === 'shuffle') {
+    for (let i = list.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [list[i], list[j]] = [list[j], list[i]];
+    }
+  }
+  const position = new Map(list.map((p, i) => [p.slug, i]));
+  seqView.querySelectorAll('.seq-project').forEach((sec) => {
+    sec.style.order = position.get(sec.id.replace('seq-', '')) ?? 0;
+  });
+  seqView.querySelectorAll('.seq-nav-item').forEach((item) => {
+    item.style.order = position.get(item.dataset.slug) ?? 0;
+  });
+  void order;
+  requestAnimationFrame(renderSeqGroups);
+}
+
+
+// Draw the group rail: one vertical line per run of projects sharing a year or
+// a medium, with the group name set vertically beside it. Measured from the
+// laid-out nav items rather than from the data, so it cannot drift out of step
+// with the list — including when a tag filter dims part of it.
+function renderSeqGroups() {
+  const rail = seqView.querySelector('.seq-groups');
+  if (!rail) return;
+  // Nothing to measure while the view is hidden — it would compute zeros.
+  if (!seqView.classList.contains('active')) return;
+  // On phones the list is a closed sheet until "index" opens it; measuring it
+  // closed gives every title a zero box. Opening it calls this again.
+  if (!seqSidebar.getClientRects().length) return;
+  rail.innerHTML = '';
+
+  const grouped = activeSort === 'chronological' || activeSort === 'medium';
+  seqSidebar.classList.toggle('has-groups', grouped);
+  if (!grouped) return;
+
+  const keyOf = (slug) => {
+    const p = projects.find((x) => x.slug === slug);
+    if (!p) return '';
+    return activeSort === 'chronological' ? String(p.year ?? '') : (p.medium || '');
+  };
+
+  const items = [...seqSidebar.querySelectorAll('.seq-nav-item')]
+    .map((el) => ({ el, rect: el.getBoundingClientRect() }))
+    .sort((a, b) => a.rect.top - b.rect.top);
+  if (!items.length) return;
+
+  const base = seqSidebar.getBoundingClientRect().top;
+  let run = [items[0]];
+  const runs = [];
+  for (let i = 1; i < items.length; i++) {
+    if (keyOf(items[i].el.dataset.slug) === keyOf(run[0].el.dataset.slug)) run.push(items[i]);
+    else { runs.push(run); run = [items[i]]; }
+  }
+  runs.push(run);
+
+  runs.forEach((group) => {
+    const first = group[0].rect;
+    const last = group[group.length - 1].rect;
+    const el = document.createElement('div');
+    el.className = 'seq-group';
+    el.style.top = (first.top - base) + 'px';
+    el.style.height = (last.bottom - first.top) + 'px';
+    el.innerHTML = `<span class="seq-group-label">${keyOf(group[0].el.dataset.slug)}</span>`
+                 + `<span class="seq-group-line"></span>`;
+    rail.appendChild(el);
+  });
+}
+
+document.querySelectorAll('.sort-btn').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.sort-btn').forEach((b) => b.classList.remove('active'));
+    btn.classList.add('active');
+    activeSort = btn.dataset.sort;
+    applyArrangement();
+  });
+});
+
+// Populate the hidden project index. Same data as the cards, but as real
+// anchors — tab-reachable, right-clickable, and crawlable.
+const projectIndex = document.getElementById('project-index');
+if (projectIndex) {
+  projectIndex.innerHTML = '<h2>Projects</h2><ul>' + projects.map((p) =>
+    `<li><a href="/project.html?id=${p.slug}">${p.title}${p.year ? ` (${p.year})` : ''}</a></li>`
+  ).join('') + '</ul>';
+}
+
 // ─── Resize handling ──────────────────────────────────────────────────────────
 
+// Titles rewrap when the web font arrives, which moves the rail's groups.
+document.fonts.ready.then(() => requestAnimationFrame(renderSeqGroups));
+
 window.addEventListener('resize', () => {
+  requestAnimationFrame(renderSeqGroups);
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
   renderer.setSize(window.innerWidth, window.innerHeight);
@@ -645,18 +830,30 @@ function animate() {
   // Clamp pan to the card spread bounds (computed at load time from actual screen size)
   if (camera.position.x >  spreadX) { camera.position.x =  spreadX; controls.target.x =  spreadX; }
   else if (camera.position.x < -spreadX) { camera.position.x = -spreadX; controls.target.x = -spreadX; }
-  if (camera.position.y >  spreadY) { camera.position.y =  spreadY; controls.target.y =  spreadY; }
-  else if (camera.position.y < -spreadY) { camera.position.y = -spreadY; controls.target.y = -spreadY; }
+  const yMax = panBounds()?.yMax ?? spreadY;
+  const yMin = panBounds()?.yMin ?? -spreadY;
+  if (camera.position.y > yMax) { camera.position.y = yMax; controls.target.y = yMax; }
+  else if (camera.position.y < yMin) { camera.position.y = yMin; controls.target.y = yMin; }
   animateFilters(cards);          // smoothly animate filter opacity/scale
+  animateArrange(cards);          // smoothly animate sort positions
+  updateClusterLabels();          // reproject cluster headings
 
   // Mobile: reproject each card's label to its current screen position
-  // and sync label opacity with the card's filter opacity
+  // and sync label opacity with the card's filter opacity. The label is held
+  // to its card's on-screen width, so titles on small cards wrap and shrink
+  // instead of spilling across their neighbours; small cards drop the tagline.
   if (isTouch) {
+    const pxPerUnit = window.innerHeight / (2 * Math.tan((camera.fov * Math.PI) / 360));
     persistentLabels.forEach(({ el, card }) => {
       const pos = card.position.clone().project(camera);
       el.style.left = ((pos.x * 0.5 + 0.5) * window.innerWidth) + 'px';
       el.style.top  = ((-pos.y * 0.5 + 0.5) * window.innerHeight) + 'px';
       el.style.opacity = card.material.opacity;
+      const w = card.geometry.parameters.width * card.scale.x
+        * pxPerUnit / Math.max(1, camera.position.z - card.position.z);
+      el.style.maxWidth = Math.round(w * 0.92) + 'px';
+      el.style.setProperty('--label-size', Math.round(Math.min(17, Math.max(11, w / 8))) + 'px');
+      el.classList.toggle('card-label-mobile--small', w < 130);
     });
   }
 
