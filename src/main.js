@@ -13,7 +13,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
 import { createCards } from './cards.js';
 import { initTargets, applyFilter, animateFilters } from './filters.js';
-import { initArrange, setArrangement, animateArrange, MEDIA_ORDER } from './arrange.js';
+import { initArrange, setArrangement, animateArrange, panBounds, MEDIA_ORDER } from './arrange.js';
 import './style.css';
 
 // ─── Scene setup ─────────────────────────────────────────────────────────────
@@ -504,7 +504,8 @@ const iframeObserver = new IntersectionObserver((entries) => {
     if (entry.isIntersecting) {
       if (!el.firstChild) {
         const iframe = document.createElement('iframe');
-        iframe.src = el.dataset.iframeSrc;
+        // playsinline: without it iOS Safari won't autoplay the embed in place.
+        iframe.src = el.dataset.iframeSrc + '&playsinline=1';
         iframe.setAttribute('frameborder', '0');
         iframe.setAttribute('allow', 'autoplay; encrypted-media; picture-in-picture');
         iframe.setAttribute('allowfullscreen', '');
@@ -612,6 +613,7 @@ indexLink.addEventListener('click', (e) => {
   if (window.innerWidth <= 600 && seqView.classList.contains('active')) {
     e.preventDefault();
     seqSidebar.classList.toggle('open');
+    requestAnimationFrame(renderSeqGroups);
   }
 });
 
@@ -682,6 +684,12 @@ function applyArrangement() {
     clusterLayer.appendChild(el);
     return { el, pos: new THREE.Vector3(g.x, g.y, g.z) };
   });
+  // A stacked (portrait) arrangement starts at its top, wherever the visitor
+  // had panned to before.
+  if (panBounds()) {
+    camera.position.x = controls.target.x = 0;
+    camera.position.y = controls.target.y = 0;
+  }
   applySeqSort();
 }
 
@@ -725,6 +733,9 @@ function renderSeqGroups() {
   if (!rail) return;
   // Nothing to measure while the view is hidden — it would compute zeros.
   if (!seqView.classList.contains('active')) return;
+  // On phones the list is a closed sheet until "index" opens it; measuring it
+  // closed gives every title a zero box. Opening it calls this again.
+  if (!seqSidebar.getClientRects().length) return;
   rail.innerHTML = '';
 
   const grouped = activeSort === 'chronological' || activeSort === 'medium';
@@ -784,6 +795,9 @@ if (projectIndex) {
 
 // ─── Resize handling ──────────────────────────────────────────────────────────
 
+// Titles rewrap when the web font arrives, which moves the rail's groups.
+document.fonts.ready.then(() => requestAnimationFrame(renderSeqGroups));
+
 window.addEventListener('resize', () => {
   requestAnimationFrame(renderSeqGroups);
   camera.aspect = window.innerWidth / window.innerHeight;
@@ -814,20 +828,30 @@ function animate() {
   // Clamp pan to the card spread bounds (computed at load time from actual screen size)
   if (camera.position.x >  spreadX) { camera.position.x =  spreadX; controls.target.x =  spreadX; }
   else if (camera.position.x < -spreadX) { camera.position.x = -spreadX; controls.target.x = -spreadX; }
-  if (camera.position.y >  spreadY) { camera.position.y =  spreadY; controls.target.y =  spreadY; }
-  else if (camera.position.y < -spreadY) { camera.position.y = -spreadY; controls.target.y = -spreadY; }
+  const yMax = panBounds()?.yMax ?? spreadY;
+  const yMin = panBounds()?.yMin ?? -spreadY;
+  if (camera.position.y > yMax) { camera.position.y = yMax; controls.target.y = yMax; }
+  else if (camera.position.y < yMin) { camera.position.y = yMin; controls.target.y = yMin; }
   animateFilters(cards);          // smoothly animate filter opacity/scale
   animateArrange(cards);          // smoothly animate sort positions
   updateClusterLabels();          // reproject cluster headings
 
   // Mobile: reproject each card's label to its current screen position
-  // and sync label opacity with the card's filter opacity
+  // and sync label opacity with the card's filter opacity. The label is held
+  // to its card's on-screen width, so titles on small cards wrap and shrink
+  // instead of spilling across their neighbours; small cards drop the tagline.
   if (isTouch) {
+    const pxPerUnit = window.innerHeight / (2 * Math.tan((camera.fov * Math.PI) / 360));
     persistentLabels.forEach(({ el, card }) => {
       const pos = card.position.clone().project(camera);
       el.style.left = ((pos.x * 0.5 + 0.5) * window.innerWidth) + 'px';
       el.style.top  = ((-pos.y * 0.5 + 0.5) * window.innerHeight) + 'px';
       el.style.opacity = card.material.opacity;
+      const w = card.geometry.parameters.width * card.scale.x
+        * pxPerUnit / Math.max(1, camera.position.z - card.position.z);
+      el.style.maxWidth = Math.round(w * 0.92) + 'px';
+      el.style.setProperty('--label-size', Math.round(Math.min(17, Math.max(11, w / 8))) + 'px');
+      el.classList.toggle('card-label-mobile--small', w < 130);
     });
   }
 

@@ -23,6 +23,14 @@ export const MEDIA_ORDER = [
 
 const targets = new Map(); // mesh → { x, y, z, scale }
 let ctx = null;            // { spreadX, spreadY, cardMax, navOffset, visibleHalfW, visibleHalfH }
+// Vertical pan range for arrangements taller than the screen (portrait stacks),
+// as { yMin, yMax }. null means the scene's usual pan clamp applies.
+let bounds = null;
+export const panBounds = () => bounds;
+
+// A phone held upright is too narrow for groups side by side: every card ends
+// up thumbnail-sized and the titles pile on top of each other.
+const isPortrait = () => ctx.visibleHalfW < ctx.visibleHalfH;
 
 // Arrangements lay out inside the viewport, not the wider pan spread, so a
 // sort never starts with its first or last group off the edge of the screen.
@@ -73,10 +81,47 @@ function layOutRegion(group, cx, cy, regionW, regionH, zBase) {
   });
 }
 
+// Portrait: groups stacked top to bottom, each a heading over rows of three
+// cards, sized so a title fits on its card. The stack runs past the bottom of
+// the screen and the visitor pans down it; bounds lets main.js allow that.
+function stackPortrait(groups) {
+  const COLS = 3;
+  const cardW = frameW() * 0.27;
+  const pitchX = frameW() * 0.31;
+  const pitchY = cardW * 1.12;
+  const headH = cardW * 0.55;
+  const scale = cardW / ctx.cardMax;
+  // Start under the nav, which covers roughly the top fifth of a phone screen.
+  let y = ctx.visibleHalfH - frameH() * 0.2;
+
+  const labels = groups.map(({ label, items }) => {
+    const labelY = y - headH * 0.4;
+    y -= headH;
+    items.forEach((card, i) => {
+      const col = i % COLS;
+      const row = Math.floor(i / COLS);
+      const inRow = Math.min(COLS, items.length - row * COLS);
+      targets.set(card, {
+        x: (col - (inRow - 1) / 2) * pitchX,
+        y: y - pitchY * (row + 0.5),
+        z: 0,
+        scale,
+      });
+    });
+    y -= pitchY * Math.ceil(items.length / COLS) + headH * 0.3;
+    return { label, x: 0, y: labelY, z: 0 };
+  });
+
+  // Pan from the top of the stack down until its last row reaches mid-screen.
+  bounds = { yMin: Math.min(0, y + ctx.visibleHalfH * 0.5), yMax: 0 };
+  return labels;
+}
+
 // Returns the cluster headings to draw, as [{ label, x, y, z }].
 export function setArrangement(cards, mode, category) {
   const visible = cards.filter((c) => matches(c, category));
   const hidden = cards.filter((c) => !matches(c, category));
+  bounds = null;
 
   // Cards the filter has dimmed stay where they are; they're at 8% opacity.
   hidden.forEach((c) => targets.set(c, atHome(c)));
@@ -84,6 +129,20 @@ export function setArrangement(cards, mode, category) {
   if (mode === 'free') {
     cards.forEach((c) => targets.set(c, atHome(c)));
     return [];
+  }
+
+  if (mode === 'chronological' && isPortrait()) {
+    const years = [...new Set(visible.map((c) => c.userData.project.year ?? 0))].sort((a, b) => a - b);
+    return stackPortrait(years.map((year) => ({
+      label: String(year),
+      items: visible.filter((c) => (c.userData.project.year ?? 0) === year),
+    })));
+  }
+
+  if (mode === 'medium' && isPortrait()) {
+    return stackPortrait(MEDIA_ORDER
+      .map((label) => ({ label, items: visible.filter((c) => c.userData.project.medium === label) }))
+      .filter((g) => g.items.length));
   }
 
   if (mode === 'chronological') {

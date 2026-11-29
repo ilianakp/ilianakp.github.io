@@ -1551,7 +1551,10 @@ body.view-sequential .cluster-labels {
   top: 0;
   bottom: 0;
   display: flex;
+  /* In vertical writing the flex main axis runs down the page, so it is
+     justify-content, not align-items, that centres the name on its group. */
   align-items: center;
+  justify-content: center;
   writing-mode: vertical-rl;
   transform: rotate(180deg);
   font-size: 10px;
@@ -1670,4 +1673,203 @@ button:focus-visible,
 .seq-nav-item--dimmed {
   pointer-events: none;
   cursor: default;
+}
+
+/* ── Phones ─────────────────────────────────────────────────────────────────
+   Collected here, last, so it wins over the desktop rules above without
+   !important. The nav becomes a compact bar on a dark backdrop — over the
+   spatial view's light scene the white pills had almost no contrast, and in
+   the sequential view the text scrolled visibly behind them. Arrange and tags
+   each keep to a single row that scrolls sideways instead of wrapping. */
+@media (max-width: 600px) {
+  #nav {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    grid-template-areas:
+      "left view"
+      "sort sort"
+      "tags tags";
+    gap: 10px 12px;
+    align-items: center;
+    padding: 12px 16px 14px;
+  }
+
+  /* body.light #nav sets it transparent further up; match that specificity. */
+  body.light #nav {
+    background: linear-gradient(to bottom, rgba(13, 10, 10, 0.8) 0%, rgba(13, 10, 10, 0.62) 80%, rgba(13, 10, 10, 0) 100%);
+  }
+
+  body.view-sequential #nav {
+    background: rgba(8, 6, 6, 0.86);
+    -webkit-backdrop-filter: blur(8px);
+    backdrop-filter: blur(8px);
+  }
+
+  .nav-left { grid-area: left; gap: 18px; }
+  .nav-left a,
+  .page-nav a { font-size: 18px; }
+
+  /* The two rows of .nav-center take their own grid cells. */
+  .nav-center { display: contents; }
+  .nav-center-row:first-child { grid-area: view; justify-content: flex-end; }
+  .nav-sort { grid-area: sort; }
+  .nav-right { grid-area: tags; }
+
+  .nav-sort,
+  .nav-right {
+    flex-wrap: nowrap;
+    justify-content: flex-start;
+    gap: 8px;
+    overflow-x: auto;
+    scrollbar-width: none;
+    /* Run edge to edge so a half-visible pill shows the row scrolls; the
+       padding keeps the glow of the first and last pill from being clipped. */
+    margin: -6px -16px;
+    padding: 6px 16px;
+    pointer-events: auto;
+  }
+
+  .nav-sort::-webkit-scrollbar,
+  .nav-right::-webkit-scrollbar { display: none; }
+
+  .filter-btn,
+  .view-toggle,
+  .sort-btn {
+    flex-shrink: 0;
+    font-size: 13px;
+    padding: 6px 13px;
+    white-space: nowrap;
+  }
+
+  .nav-label { font-size: 15px; margin-right: 2px; }
+  .nav-label svg { width: 16px; height: 16px; }
+
+  /* The view row's eye says nothing the two buttons don't. */
+  .nav-center-row:first-child .nav-label { display: none; }
+
+  /* Light pills on the light scene: give them the backdrop's contrast. */
+  body.light .filter-btn,
+  body.light .view-toggle {
+    color: rgba(255, 255, 255, 0.75);
+    border-color: rgba(255, 255, 255, 0.45);
+  }
+
+  body:not(.view-sequential) .sort-btn {
+    color: rgba(236, 196, 250, 0.95);
+    border-color: rgba(226, 160, 248, 0.7);
+  }
+
+  body:not(.view-sequential) .sort-btn.active {
+    color: #fbefff;
+    background: rgba(214, 120, 244, 0.3);
+  }
+
+  body:not(.view-sequential) .nav-sort .nav-label,
+  body.light:not(.view-sequential) .nav-sort .nav-label {
+    color: rgba(236, 196, 250, 0.95);
+  }
+
+  /* ── Card titles in the spatial view ───────────────────────────────────
+     main.js holds each title to its card's on-screen width and sets
+     --label-size from it. A pale halo keeps the dark type readable where it
+     crosses a photograph. */
+  .card-label-mobile .label-title {
+    font-size: var(--label-size, 15px);
+    line-height: 1.12;
+  }
+
+  .card-label-mobile .label-title,
+  .card-label-mobile .label-tagline {
+    text-shadow: 0 0 3px rgba(250, 246, 241, 0.95), 0 0 9px rgba(250, 246, 241, 0.85);
+  }
+
+  .card-label-mobile .label-tagline {
+    font-size: 10px;
+    color: rgba(0, 0, 0, 0.6);
+  }
+
+  .card-label-mobile--small .label-tagline { display: none; }
+
+  .cluster-label {
+    font-size: 19px;
+    text-shadow: 0 0 6px rgba(250, 246, 241, 0.95), 0 0 14px rgba(228, 140, 250, 0.6);
+  }
+
+  /* ── Sequential view ───────────────────────────────────────────────── */
+  .seq-project {
+    padding: 150px 20px 72px;
+  }
+
+  .seq-project--video {
+    padding-bottom: 70vh;
+  }
+
+  .seq-title { font-size: 34px; }
+
+  /* "index" opens the project list here; the mark says it does. */
+  body.view-sequential .nav-left a[href="/"]::after {
+    content: '▾';
+    font-size: 0.65em;
+    margin-left: 4px;
+    vertical-align: 0.15em;
+  }
+
+  /* The project list: an opaque full-screen sheet under the nav, rather than
+     a half-transparent strip with the section text showing through it. */
+  .seq-sidebar {
+    width: 100%;
+    padding: 150px 24px 40px;
+    background: rgba(8, 6, 6, 0.97);
+    gap: 2px;
+  }
+
+  .seq-sidebar.has-groups { padding-left: 66px; }
+
+  .seq-nav-item {
+    font-size: 19px;
+    padding-top: 7px;
+    padding-bottom: 7px;
+  }
+
+  /* ── Video backgrounds fill the screen ──────────────────────────────────
+     A 16:9 frame at 100% of a portrait screen is a thin band with YouTube's
+     branding on it. Size it to cover instead, centred, like background-size:
+     cover. */
+  .seq-bg-fixed,
+  .video-hero {
+    overflow: hidden;
+  }
+
+  .video-hero {
+    padding: 0;
+  }
+
+  .seq-bg-fixed iframe,
+  .video-hero iframe {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: max(100vw, 177.78vh);
+    height: max(100vh, 56.25vw);
+    max-width: none;
+    aspect-ratio: auto;
+    transform: translate(-50%, -50%);
+    pointer-events: none;
+  }
+
+  /* Text over a full-bleed video needs the dimming the sequential view has. */
+  .video-hero::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.45);
+  }
+
+  .project-footer {
+    padding: 56px 20px;
+  }
+
+  .project-link-btn {
+    padding: 9px 18px;
+  }
 }
