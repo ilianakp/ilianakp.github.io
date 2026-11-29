@@ -281,7 +281,7 @@ function build(spec) {
   else { el.className += ' frame';
     el.style.backgroundImage = `url('${spec.p}')`;
     el.style.backgroundSize = 'cover'; el.style.backgroundPosition = 'center';
-    el.innerHTML = `<iframe data-src="${spec.e}" allow="autoplay" title=""></iframe>`; }
+    el.innerHTML = `<iframe data-src="${spec.e}" allow="autoplay" referrerpolicy="strict-origin-when-cross-origin" title=""></iframe>`; }
   return el;
 }
 

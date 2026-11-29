@@ -97,7 +97,7 @@
           ? `<div class="project-videos">
               ${project.videos.map(src =>
                 `<div class="video-wrap">
-                   <iframe src="${src}" frameborder="0" allowfullscreen
+                   <iframe src="${src}" frameborder="0" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"
                      allow="autoplay; encrypted-media; picture-in-picture">
                    </iframe>
                  </div>`
@@ -110,7 +110,7 @@
           const hero = document.createElement('div');
           hero.className = 'video-hero';
           hero.innerHTML = `<iframe src="${project.videoBg}" frameborder="0"
-            allow="autoplay; fullscreen; picture-in-picture" allowfullscreen></iframe>`;
+            allow="autoplay; fullscreen; picture-in-picture" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>`;
           document.body.insertBefore(hero, container);
           document.body.classList.add('has-video-bg');
           const nav = document.getElementById('project-nav');

@@ -525,9 +525,10 @@ export const projects = [
     featuredLeftCount: 0,
     text: `
       <p>Interactive artwork<br>
-      EAXO residency<br>
-      Exhibited at Crisis Economy Symposium, Berlin Science week 2025<br>
-      Presented at Comfort in Crisis Group show, Brussels, BE, 2025<br>
+      <a href="https://www.eaxo.dk/" target="_blank" rel="noopener">EAXO</a> residency<br>
+      Exhibited at <a href="https://berlinscienceweek.com/programme/symposium-day-2-crisis-economy-synaesthesia-self-reliance-and-post-humanitarian-infrastructure" target="_blank" rel="noopener">Crisis Economy Symposium</a>, Berlin Science week 2025<br>
+      Presented at <a href="https://rezgauche.be/event/etens-exhibition-and-performances/" target="_blank" rel="noopener">Comfort in Crisis Group show</a>, Brussels, BE, 2025<br>
+      Presented at <a href="https://promise.fyi/" target="_blank" rel="noopener">Promise</a> symposium, Athens, GR, 2026<br>
       Crete, GR, 2025</p>
 
       <p>were you here is an experimental, interactive artwork that unfolds as an archive of layered spatial and social narratives from the village of Stavros in Crete. Developed during the EAXO artist residency, the project uses video game environments, 3D scanning, and algorithmic text clustering to reveal how histories of conflict, abandonment, and tourism become inscribed in the built environment. Decaying houses, liminal spaces awaiting legal resolution, and sites where nature struggles with artificial design form a landscape marked by both resilience and fragility.</p>

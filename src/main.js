@@ -347,7 +347,7 @@ function renderSeqProject(p) {
     .map((l) => `<a class="project-link-btn" href="${l.url}" target="_blank">${l.label}</a>`)
     .join('');
   const videosHTML = (p.videos || [])
-    .map((v) => `<div class="video-wrap"><iframe src="${v}" allowfullscreen></iframe></div>`)
+    .map((v) => `<div class="video-wrap"><iframe src="${v}" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div>`)
     .join('');
 
   let bodyHTML = '';
@@ -478,6 +478,8 @@ const iframeObserver = new IntersectionObserver((entries) => {
         iframe.setAttribute('frameborder', '0');
         iframe.setAttribute('allow', 'autoplay; encrypted-media; picture-in-picture');
         iframe.setAttribute('allowfullscreen', '');
+        // YouTube refuses to play embeds without a referrer (error 153).
+        iframe.setAttribute('referrerpolicy', 'strict-origin-when-cross-origin');
         el.appendChild(iframe);
       }
     } else if (el.firstChild) {

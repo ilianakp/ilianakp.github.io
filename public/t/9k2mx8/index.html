@@ -27,7 +27,7 @@
   body.fitall .feed video{object-fit:contain}
   .feed canvas.cloud{display:block;width:100%;height:100%}
   /* n — no live feed: pages that had one give the whole width to their media */
-  body.nofeed .page:has(> .feed){grid-template-columns:1fr !important}
+  body.nofeed .page:not(.bgf):has(> .feed){grid-template-columns:1fr !important}   /* bg pages keep their own columns */
   body.nofeed .page > .feed{display:none}
   /* bg: after the title page the feed is a backdrop. It keeps the place and size the left
      column gave it, and the media lie over it; wide pages lay out as they do without it */
@@ -220,6 +220,8 @@
   #tag{position:fixed;left:18px;top:14px;z-index:40;font-size:11px;letter-spacing:.14em;
        text-transform:uppercase;color:var(--faint);opacity:0}
   body.hint #tag{opacity:1}
+  /* connection messages stay in the corner on every page until the phone connects */
+  body.statusmsg #tag{opacity:1;color:var(--dim);text-transform:none;letter-spacing:.04em;font-size:12px}
   #pick{position:fixed;inset:0;display:none;align-items:center;justify-content:center;
         background:rgba(11,10,12,.96);z-index:60}
   body.pick #pick{display:flex}
@@ -731,6 +733,8 @@ async function use(deviceId) {
 }
 
 function status(text) {
+  document.getElementById('tag').textContent = text;
+  document.body.classList.add('statusmsg');
   const ph = deck.querySelector('.page.on .feed .ph');
   if (!ph) return;
   ph.style.display = '';
@@ -774,6 +778,8 @@ async function connectPhone(address) {
     }
   };
   attach(); applyFrame();
+  document.getElementById('tag').textContent = '';
+  document.body.classList.remove('statusmsg');
 }
 
 // let the phone go when the page closes, or it stays "busy" for the next one
