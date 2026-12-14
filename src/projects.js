@@ -592,7 +592,7 @@ export const projects = [
     text: `
       <p><em>Contextual Mumbling</em><br>Copenhagen/Berlin 2022</p>
       <p>Prompt engineering, images, text<br>
-      Published in <em>If Not Now Magazine, The Surface Issue</em></p>
+      Published in <em><a href="https://www.instagram.com/ifnotnow_journal/" target="_blank" rel="noopener">If Not Now Magazine</a>, The Surface Issue</em></p>
 
       <p>Nature's state, by fact, has been predetermined as undesigned, since the development of the living world has been constructed driven by the natural prevailing forces. The existence of the human species has redirected the earth's development under its selfish dominion. Surfaces, once naturally formed, follow rules and patterns only to serve the preferences of humanity. Design has been a force to apply human thought into realities. Through the layers of intervention to the natural environment, we redefine its initial meaning. Mankind, the primary surface designer, has transformed earth into a collage of endless designed landscapes. Infrastructures have conquered the vast surface of the planet, from the scale of micro –microchips, artificial seeds etc.– to the scale of macro –planetary networks, the internet etc. But humans, not merely design. They have created machines with design means – artificial intelligence (AI) that can now take the role of the designer. We gradually passed from producing culture to producing entities that produce culture for us. Even though we are part of an ecosystem, we have come to pseudo-individualise our notions. We have created artificial egos that augment with material consumption and complete detachment from the origin. Could AI guide us back to the start and articulate the concept of things?</p>
 
@@ -600,7 +600,12 @@ export const projects = [
 
       <p><em>From text, to image, to culture.</em></p>
     `,
-    links: [],
+    links: [
+      {
+        label: 'If Not Now Magazine',
+        url: 'https://www.instagram.com/ifnotnow_journal/',
+      },
+    ],
     videoBg: 'https://player.vimeo.com/video/905113118?background=1&autoplay=1&loop=1&muted=1',
     images: [
       {
